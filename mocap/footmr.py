@@ -124,7 +124,8 @@ def run(project, emit, result="footmr_refined"):
     from hmr4d.network.footmr.foot_transformer import FootEncoderRoPE
     from hmr4d.utils.geo.hmr_cam import normalize_kp2d, compute_bbox_info_bedlam, get_bbx_xys_from_xyxy
     from pytorch3d.transforms import axis_angle_to_matrix, matrix_to_axis_angle, matrix_to_rotation_6d, rotation_6d_to_matrix
-    free, total = torch.cuda.mem_get_info()
+    from .amd_gpu import mem_get_info
+    free, total = mem_get_info()
     plan = resource_plan(free, psutil.virtual_memory().available)
     started = time.monotonic()
     with torch.inference_mode():

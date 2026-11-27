@@ -92,6 +92,29 @@ class Pear:
         self.load_seconds=time.perf_counter()-start
         self.previous=None
     @torch.inference_mode()
+    def warm_detector(self):
+        """Load the detector's GPU kernels before tracking starts.
+
+        ROCm loads each kernel on first use, costing 0.1-0.5 s per new kernel.
+        A blank image yields no candidate boxes, so its NMS/indexing kernels
+        were first loaded on live frames (measured: frame 0 and a later frame
+        stalled). Warm both common input aspects, then the same Ultralytics
+        NMS and box scaling with synthetic candidates. Output is discarded.
+        """
+        from ultralytics.utils import ops
+        for shape in ((480,640,3),(720,1280,3)):
+            self.detector.predict(np.zeros(shape,dtype=np.uint8),device=0,classes=[0],conf=.5,imgsz=640,verbose=False)
+        g=torch.Generator().manual_seed(0)
+        for anchors,letterbox,image in ((5040,(384,640),(720,1280,3)),(6300,(480,640),(480,640,3))):
+            for n in (1,2,3,5,8,13,21,34,55,89,144):
+                pred=torch.zeros(1,84,anchors);ids=torch.randperm(anchors,generator=g)[:n]
+                pred[0,:2,ids]=(torch.rand(n,2,generator=g)*torch.tensor([600.,360.])+20).T
+                pred[0,2:4,ids]=(torch.rand(n,2,generator=g)*200+20).T
+                pred[0,4+torch.randint(0,3,(n,),generator=g),ids]=.5+.5*torch.rand(n,generator=g)
+                out=ops.non_max_suppression(pred.cuda(),.5,.7,max_det=300,classes=[0])[0]
+                ops.scale_boxes(letterbox,out[:,:4],image).cpu()
+        torch.cuda.synchronize()
+    @torch.inference_mode()
     def run(self,bgr,box_override=None,parameter_filter=None,timestamp=None,geometry=True):
         start=time.perf_counter();rgb=cv2.cvtColor(bgr,cv2.COLOR_BGR2RGB)
         t=time.perf_counter()

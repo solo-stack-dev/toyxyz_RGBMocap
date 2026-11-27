@@ -25,7 +25,8 @@ def decide(requested, available, required):
 
 def available_vram():
     import torch
-    free, total = torch.cuda.mem_get_info()
+    from .amd_gpu import mem_get_info
+    free, total = mem_get_info()
     # The allocator cap was chosen when this worker started. Other apps can
     # change free memory later; respect both limits without subtracting twice.
     cap = torch.cuda.get_per_process_memory_fraction() * total

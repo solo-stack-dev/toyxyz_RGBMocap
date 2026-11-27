@@ -1538,6 +1538,7 @@ class MainWindow(PreviewExportWorkspace,PearWorkspace,GemXWorkspace,PromptHMRWor
     def check_processing_resources(self):
         if not self.processing_guard or not self.process:return
         message = self.processing_guard.check()
+        for note in self.processing_guard.take_notes():self.log.append(note)
         if message:
             self.failed = True
             self.cancel_job()

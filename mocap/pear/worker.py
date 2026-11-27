@@ -44,8 +44,9 @@ def main():
         model=Pear(mesh=False,fixed_rig=True,profile='fast',progress=lambda text:send(pipe,{'type':'status','text':text}))
         send(pipe,{'type':'status','text':'Warming up live inference…'})
         model.run(np.zeros((480,640,3),dtype=np.uint8),box_override=np.array([160,10,480,470],dtype=np.float32))
-        # Detector imports its backend lazily on its first call.
-        model.detector.predict(np.zeros((480,640,3),dtype=np.uint8),device=0,classes=[0],conf=.5,imgsz=640,verbose=False)
+        # Detector imports its backend lazily on its first call; ROCm also loads
+        # its NMS kernels lazily, so warm those with candidate boxes too.
+        model.warm_detector()
         model.previous=None;model.frame_counter=0
         faulthandler.cancel_dump_traceback_later()
         # Windows Fortran/CRT DLL initialization can contend with a blocking

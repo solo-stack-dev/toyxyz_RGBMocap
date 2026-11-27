@@ -132,7 +132,8 @@ def pva(project: Path, emit) -> Path:
               "K_fullimg": torch.from_numpy(tracking["K"])[None, None].expand(1, len(boxes), 3, 3)}
     emit("progress", stage="pva", current=0, total=len(boxes), message="Loading the temporal refinement model")
     model = load_full_model(BY_KEY["pva"].path, device="cuda:0")
-    free_vram, _ = torch.cuda.mem_get_info()
+    from .amd_gpu import mem_get_info
+    free_vram, _ = mem_get_info()
     # Image encoding has no time dependency. Smaller batches preserve all 120
     # temporal frames and FP32 precision on lower-memory GPUs.
     gib = 1024**3
@@ -212,7 +213,8 @@ def features(project: Path, emit, phase=None) -> Path:
     import psutil
     with np.load(project / "tracking.npz") as tracking:boxes=tracking["boxes"].copy()
     bbx = get_bbx_xys_from_xyxy(torch.from_numpy(boxes), base_enlarge=1.2)
-    plan=image_plan('gvhmr',torch.cuda.mem_get_info()[0]+reusable_bytes(),psutil.virtual_memory().available)
+    from .amd_gpu import mem_get_info
+    plan=image_plan('gvhmr',mem_get_info()[0]+reusable_bytes(),psutil.virtual_memory().available)
     memory=psutil.virtual_memory()
     plan['prefetch_batches']=prefetch_plan(memory.available,memory.total)
     plan.update(deterministic_conv=True,tf32=False)

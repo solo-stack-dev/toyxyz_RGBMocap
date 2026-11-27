@@ -18,6 +18,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 # GPU targets that the locked ROCm device wheels contain kernels for.
 SUPPORTED_ARCHES = ('gfx1100',)
@@ -81,6 +82,164 @@ def ensure_visible_device(root: Path | str, python: Path | str | None = None, qu
             others = ', '.join('%s (%s)' % (d['name'], d['arch']) for d in devices if d is not best)
             print('Using %s (%s) for AI processing; hidden: %s.' % (best['name'], best['arch'], others), flush=True)
     return best
+
+
+_WIN = None
+_fallback_reported = False
+
+
+def _win():
+    """The ctypes types for the DXGI and PDH calls, built once per process.
+
+    ctypes keeps every POINTER() and WINFUNCTYPE() type for the life of the
+    process, keyed by the class, so classes defined per call would leak about
+    19 KB on each query. Built on first use so the module imports off Windows.
+    """
+    global _WIN
+    if _WIN is None:
+        import ctypes
+        import ctypes.wintypes as w
+
+        class LUID(ctypes.Structure):
+            _fields_ = [('Low', w.DWORD), ('High', w.LONG)]
+
+        class DESC1(ctypes.Structure):
+            _fields_ = [('Description', w.WCHAR * 128), ('VendorId', w.UINT), ('DeviceId', w.UINT), ('SubSysId', w.UINT),
+                        ('Revision', w.UINT), ('DedicatedVideoMemory', ctypes.c_size_t), ('DedicatedSystemMemory', ctypes.c_size_t),
+                        ('SharedSystemMemory', ctypes.c_size_t), ('AdapterLuid', LUID), ('Flags', w.UINT)]
+
+        class GUID(ctypes.Structure):
+            _fields_ = [('a', w.DWORD), ('b', w.WORD), ('c', w.WORD), ('d', ctypes.c_ubyte * 8)]
+
+        class VALUE(ctypes.Structure):
+            _fields_ = [('CStatus', w.DWORD), ('largeValue', ctypes.c_longlong)]
+
+        class ITEM(ctypes.Structure):
+            _fields_ = [('szName', w.LPWSTR), ('FmtValue', VALUE)]
+
+        def prototype(*types):
+            return ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, *types)
+
+        _WIN = SimpleNamespace(
+            ctypes=ctypes, w=w, DESC1=DESC1, items=ctypes.POINTER(ITEM),
+            vtable=ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)),
+            factory1=GUID(0x770aae78, 0xf26f, 0x4dba, (ctypes.c_ubyte * 8)(0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87)),
+            # Slots in the IDXGIFactory1 / IDXGIAdapter1 vtables.
+            release=(2, prototype()), get_desc1=(10, prototype(ctypes.POINTER(DESC1))),
+            enum_adapters1=(12, prototype(w.UINT, ctypes.POINTER(ctypes.c_void_p))))
+    return _WIN
+
+
+def _windows_adapter_usage(name: str, total: int | None = None) -> int:
+    """Device-wide dedicated VRAM in use on the adapter called `name`, from the
+    Windows GPU performance counters. Raises LookupError, with the reason, when
+    it is unavailable or ambiguous.
+
+    The adapter is the one DXGI adapter whose description equals `name`. If
+    none does, it is the one AMD adapter whose dedicated memory is within 2% of
+    `total`. Two identical GPUs are ambiguous.
+
+    The first call in a process takes about 0.45 s (PdhAddEnglishCounterW
+    loads the counter names); later calls take about 1 ms.
+    """
+    win = _win()
+    ctypes, w = win.ctypes, win.w
+
+    def call(obj, method, *args):
+        slot, prototype = method
+        return prototype(ctypes.cast(obj, win.vtable)[0][slot])(obj, *args)
+
+    factory = ctypes.c_void_p()
+    status = ctypes.windll.dxgi.CreateDXGIFactory1(ctypes.byref(win.factory1), ctypes.byref(factory))
+    if status:
+        raise LookupError('CreateDXGIFactory1 failed (0x%08x)' % (status & 0xffffffff))
+    luids, sized = [], []
+    try:
+        index = 0
+        while True:
+            adapter = ctypes.c_void_p()
+            if call(factory, win.enum_adapters1, index, ctypes.byref(adapter)):
+                break  # DXGI_ERROR_NOT_FOUND after the last adapter
+            try:
+                desc = win.DESC1()
+                if not call(adapter, win.get_desc1, ctypes.byref(desc)):
+                    luid = 'luid_0x%08x_0x%08x' % (desc.AdapterLuid.High & 0xffffffff, desc.AdapterLuid.Low)
+                    if desc.Description.strip() == name.strip():
+                        luids.append(luid)
+                    elif total and desc.VendorId == 0x1002 and abs(desc.DedicatedVideoMemory - total) <= .02 * total:
+                        sized.append(luid)
+            finally:
+                call(adapter, win.release)
+            index += 1
+    finally:
+        call(factory, win.release)
+    luids = luids or sized
+    if len(luids) != 1:
+        raise LookupError('%d display adapters match "%s"' % (len(luids), name.strip()))
+
+    pdh = ctypes.windll.pdh
+    query, counter = w.HANDLE(), w.HANDLE()
+    status = pdh.PdhOpenQueryW(None, 0, ctypes.byref(query))
+    if status:
+        raise LookupError('PdhOpenQueryW failed (0x%08x)' % (status & 0xffffffff))
+    try:
+        status = (pdh.PdhAddEnglishCounterW(query, r'\GPU Adapter Memory(*)\Dedicated Usage', 0, ctypes.byref(counter))
+                  or pdh.PdhCollectQueryData(query))
+        if status:
+            raise LookupError('the GPU Adapter Memory counter is unavailable (0x%08x)' % (status & 0xffffffff))
+        size, count = w.DWORD(0), w.DWORD(0)
+        pdh.PdhGetFormattedCounterArrayW(counter, 0x400, ctypes.byref(size), ctypes.byref(count), None)  # PDH_FMT_LARGE
+        buffer = (ctypes.c_byte * size.value)()
+        status = pdh.PdhGetFormattedCounterArrayW(counter, 0x400, ctypes.byref(size), ctypes.byref(count), buffer) if size.value else 1
+        if status:
+            raise LookupError('the GPU Adapter Memory counter returned no data (0x%08x)' % (status & 0xffffffff))
+        items = ctypes.cast(buffer, win.items)
+        # PDH_CSTATUS_VALID_DATA (0) or PDH_CSTATUS_NEW_DATA (1).
+        used = [items[i].FmtValue.largeValue for i in range(count.value)
+                if items[i].FmtValue.CStatus in (0, 1) and items[i].szName.lower().startswith(luids[0])]
+        if not used:
+            raise LookupError('the GPU Adapter Memory counter has no entry for "%s"' % name.strip())
+        return sum(used)
+    finally:
+        pdh.PdhCloseQuery(query)
+
+
+def device_free_memory(free: int, total: int) -> int:
+    """Free VRAM on the current GPU across all processes.
+
+    On Windows, ROCm's torch.cuda.mem_get_info() counts only this process's
+    allocations (measured: 23.8 of 24 GiB "free" while the adapter had 16.6 GiB in use
+    by all processes), so Resource Safety budgets would ignore other apps and workers.
+    This takes the smaller of that value and the adapter-wide Windows counter.
+    Falls back to `free` unchanged off Windows, on CUDA, or if the query fails;
+    a failed query is reported once per process on stderr.
+    The result never exceeds `free`, so passing in a value this already
+    corrected (as gpu_memory_fraction() may) is safe; it only measures again.
+    """
+    global _fallback_reported
+    torch = sys.modules.get('torch')
+    if os.name != 'nt' or torch is None or not getattr(torch.version, 'hip', None):
+        return free
+    try:
+        used = _windows_adapter_usage(torch.cuda.get_device_name(torch.cuda.current_device()), total)
+    except Exception as error:  # A best-effort probe must never stop a job; keep ROCm's value.
+        if not _fallback_reported:
+            _fallback_reported = True
+            print('Free VRAM counts this process only; VRAM used by other programs is not seen: %s' % error,
+                  file=sys.stderr, flush=True)
+        return free
+    return max(0, min(free, total - used))
+
+
+def mem_get_info() -> tuple[int, int]:
+    """torch.cuda.mem_get_info() with device-wide free VRAM, as CUDA reports it.
+
+    Use this wherever free VRAM drives a budget, batch or path decision. Call
+    it once per stage or batch, not per frame; never on the GUI thread.
+    """
+    import torch
+    free, total = torch.cuda.mem_get_info()
+    return device_free_memory(free, total), total
 
 
 if __name__ == '__main__':

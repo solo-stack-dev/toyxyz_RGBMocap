@@ -275,7 +275,8 @@ def main() -> int:
             free=total=None
             if args.stage=='people':
                 if not torch.cuda.is_available():raise RuntimeError('A supported AMD Radeon GPU (PyTorch ROCm) is required for person detection.')
-                free,total=torch.cuda.mem_get_info()
+                from .amd_gpu import mem_get_info
+                free,total=mem_get_info()
             if free is not None:
                 set_memory_budget(free,total)
                 from .memory_mode import select_stage
@@ -346,7 +347,8 @@ def main() -> int:
         if args.stage in ('track','pva','features','gvhmr','refine','footmr','handflow'):
             if not torch.cuda.is_available():
                 raise RuntimeError('A supported AMD Radeon GPU (PyTorch ROCm) is required for this model. Check System in Help for details.')
-            free,total=torch.cuda.mem_get_info()
+            from .amd_gpu import mem_get_info
+            free,total=mem_get_info()
         memory=psutil.virtual_memory()
         if free is not None:
             set_memory_budget(free,total)
@@ -408,6 +410,8 @@ def main() -> int:
         if isinstance(error,MemoryError) or 'out of memory' in message.lower():
             from .memory_mode import GUIDANCE
             message='Processing ran out of memory and stopped safely. '+GUIDANCE+' Completed stages can be reused.'
+        from .compute_policy import gpu_reset_message
+        message=gpu_reset_message(message) or message
         emit("failed", stage=args.stage, message=message)
         return 1
 

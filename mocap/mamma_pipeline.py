@@ -229,11 +229,41 @@ def landmarks(engine,work,job):
         '--start',0,'--end',job['frames'],'--no-save_cam_output'])
 
 
+def host_kinematic_tree():
+    """Same SMPL-X math with one GPU sync per forward instead of 54.
+
+    smplx 0.1.28 indexes a Python list with a 0-d GPU tensor for every joint,
+    and each index is a hidden GPU-to-CPU sync. Under ROCm on Windows a sync
+    costs 0.1-16 ms (about 20 us under CUDA), and the 3D fit evaluates SMPL-X
+    thousands of times. Read the kinematic tree once per forward; the same
+    matrices are multiplied in the same order.
+    """
+    import inspect
+    import smplx.lbs as lbs
+    if getattr(lbs.batch_rigid_transform,'host_kinematic_tree',False):return
+    source=inspect.getsource(lbs.batch_rigid_transform)
+    loop='    for i in range(1, parents.shape[0]):\n'
+    old='torch.matmul(transform_chain[parents[i]],'
+    if source.count(loop)!=1 or source.count(old)!=1:
+        raise RuntimeError('The configured smplx kinematic chain is not the validated version.')
+    # One bulk read must not turn a bad GPU-to-CPU read into a silently wrong skeleton:
+    # the per-joint original raised IndexError for an out-of-range parent.
+    check=("    parent_list = parents.tolist()\n"
+           "    if any(not 0 <= parent_list[i] < i for i in range(1, len(parent_list))):\n"
+           "        raise RuntimeError('The GPU returned an invalid SMPL-X kinematic tree. Run the stage again.')\n")
+    source=source.replace(loop,check+loop).replace(old,'torch.matmul(transform_chain[parent_list[i]],')
+    scope=dict(lbs.batch_rigid_transform.__globals__)
+    exec(compile(source,'<MAMMA kinematic tree bridge>','exec'),scope)
+    scope['batch_rigid_transform'].host_kinematic_tree=True
+    lbs.batch_rigid_transform=scope['batch_rigid_transform']
+
+
 def fit(engine,work,job):
     import inspect
     import torch
     import numpy as np
     import shutil
+    host_kinematic_tree()
     sys.path[:0]=[str(engine/'optimization'),str(engine)]
     from losses import losses
     original=losses.proj_pts_loss
@@ -311,7 +341,8 @@ def main(argv=None,engine=None):
             torch.set_num_threads(configure_worker_cpu(args.stage));cv2.setNumThreads(1)
             torch.backends.cuda.matmul.allow_tf32=False;torch.backends.cudnn.allow_tf32=False
             if not torch.cuda.is_available():raise RuntimeError('MAMMA requires a supported CUDA GPU.')
-            free,total=torch.cuda.mem_get_info();torch.cuda.set_per_process_memory_fraction(gpu_memory_fraction(free,total))
+            from .amd_gpu import mem_get_info  # AMD fork: ROCm's free VRAM is per-process on Windows
+            free,total=mem_get_info();torch.cuda.set_per_process_memory_fraction(gpu_memory_fraction(free,total))
             if args.stage!='mamma_camera':
                 from .memory_mode import select_stage
                 select_stage(args.stage,free,total,job['frames'],emit)
@@ -331,5 +362,7 @@ def main(argv=None,engine=None):
         if isinstance(error,MemoryError) or 'out of memory' in message.lower():
             from .memory_mode import GUIDANCE
             message='Processing ran out of memory and stopped safely. '+GUIDANCE
+        from .compute_policy import gpu_reset_message
+        message=gpu_reset_message(message) or message
         emit('failed',message=message)
         return 1

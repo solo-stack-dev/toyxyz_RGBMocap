@@ -249,7 +249,15 @@ peak PyTorch allocated GPU memory was about 1.50 GiB. Initial loading took about
 versus 13.84 ms with fixed-length FK (27% less processing time). These measure
 different scopes; neither promises webcam throughput or minimum VRAM. See
 [validation and limits](../VALIDATION.md#pear-fixed-length-bones-and-forward-toe-tips-2026-11-01).
-An earlier full-mesh test used about 1.93 GiB. The integration
+An earlier full-mesh test used about 1.93 GiB.
+
+On this AMD build (RX 7900 XTX, ROCm), detection and the PEAR network took 25.0 ms
+median per frame (40 fps) with 1.64 GiB peak allocation, while other GPU jobs
+were running. Bone calibration has not been run there yet. Warm-up also loads the
+detector's NMS kernels, because ROCm loads each kernel on first use. See
+[AMD verification](../AMD.md#pear-live-preview-2026-11-27).
+
+The integration
 keeps video decoding, camera capture, calibration and inference off the GUI thread, with bounded
 mailboxes and no automatic video/pose recording. Available RAM and CUDA allocation
 failures are reported rather than repeatedly retrying a failing worker.

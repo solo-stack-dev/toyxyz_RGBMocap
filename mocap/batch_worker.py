@@ -59,7 +59,8 @@ def main(argv, emit):
                         import psutil
                         from .memory_mode import select_stage
                         if not torch.cuda.is_available():raise RuntimeError('GVHMR requires a supported AMD Radeon GPU (PyTorch ROCm)')
-                        free,total=torch.cuda.mem_get_info();set_memory_budget(free,total)
+                        from .amd_gpu import mem_get_info
+                        free,total=mem_get_info();set_memory_budget(free,total)
                         select_stage('features',free+session.resident_bytes,total,0,observe)
                         from . import engines
                         # Per-file receipts permit interrupted observation phases to resume.
@@ -99,5 +100,7 @@ def main(argv, emit):
         if isinstance(error,MemoryError) or 'out of memory' in message.lower():
             from .memory_mode import GUIDANCE
             message+=' '+GUIDANCE
+        from .compute_policy import gpu_reset_message
+        message=gpu_reset_message(message) or message
         emit('failed',message=message)
         return 1

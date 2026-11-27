@@ -13,10 +13,11 @@ def predict(model,data,project,emit):
     import gc
     import torch
     from .compute_policy import gvhmr_plan,gpu_reserve
+    from .amd_gpu import mem_get_info
     from .storage import atomic_json
     frames=len(data['bbx_xys'])
     def capacity():
-        free,total=torch.cuda.mem_get_info()
+        free,total=mem_get_info()
         allocated=torch.cuda.memory_allocated()
         # Respect both changing external GPU use and this process's allocator cap.
         cap=torch.cuda.get_per_process_memory_fraction()*total

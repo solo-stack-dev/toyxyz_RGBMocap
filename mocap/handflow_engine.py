@@ -83,7 +83,8 @@ def infer(project,emit,n):
     with torch.inference_mode():empty=compressor(torch.zeros(1,1,192,1280,device='cuda')).cpu().numpy()[0,0]
     tokens[:]=empty
     captured=[];hook=hamer.backbone.register_forward_hook(lambda m,i,o:captured.append(o))
-    free,_=torch.cuda.mem_get_info();batch_limit=8 if free>3*1024**3 else 1
+    from .amd_gpu import mem_get_info
+    free,_=mem_get_info();batch_limit=8 if free>3*1024**3 else 1
     pending=[]
     def execute(entries):
         images=torch.from_numpy(np.stack([e[4]['img'] for e in entries])).cuda()

@@ -162,7 +162,8 @@ def reconstruct(request, cfg):
         if torch.__version__ != cfg['torch'] or not torch.cuda.is_available():
             raise RuntimeError('The verified GEM-X CUDA runtime is unavailable. Run Setup_GEMX.cmd.')
         torch.set_num_threads(threads)
-        free, total = torch.cuda.mem_get_info()
+        from .amd_gpu import mem_get_info
+        free, total = mem_get_info()
         torch.cuda.set_per_process_memory_fraction(gpu_memory_fraction(free, total))
         config = load_body_video_config(cfg['engine'] / 'docs/configs/body_video_native77.yaml')
         for section, key in (('pose', 'gemx_pose'), ('observations', 'gemx_observations'),
@@ -277,7 +278,8 @@ def main(argv, cfg):
         else:
             parser.error('Invalid GEM-X stage arguments')
     except (OSError, ValueError, RuntimeError) as error:
-        emit('failed', stage=args.stage, message=str(error))
+        from .compute_policy import gpu_reset_message
+        emit('failed', stage=args.stage, message=gpu_reset_message(error) or str(error))
         raise
     finally:
         if args.request is not None:

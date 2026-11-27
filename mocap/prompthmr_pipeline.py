@@ -135,8 +135,40 @@ def numpyify(value):
     return value
 
 
+def host_kinematic_tree():
+    """AMD fork: read SMPL-X's kinematic tree once per forward, not per joint.
+
+    smplx 0.1.28 indexes a Python list with a 0-d GPU tensor for each of the 54
+    joints; every index is a hidden GPU-to-CPU sync (0.1-16 ms under ROCm on
+    Windows, about 20 us under CUDA). The image model and post-optimization run
+    SMPL-X many times. One such per-joint read once returned an out-of-range
+    parent here (IndexError, not reproduced in 300 retries). Same matrices,
+    same order; outputs are bit-identical.
+    """
+    import inspect
+    import smplx.lbs as lbs
+    if getattr(lbs.batch_rigid_transform,'host_kinematic_tree',False):return
+    source=inspect.getsource(lbs.batch_rigid_transform)
+    loop='    for i in range(1, parents.shape[0]):\n'
+    old='torch.matmul(transform_chain[parents[i]],'
+    if source.count(loop)!=1 or source.count(old)!=1:
+        raise RuntimeError('The installed smplx kinematic chain is not the validated version. Run Setup_PromptHMR.cmd.')
+    # One bulk read must not turn a bad GPU-to-CPU read into a silently wrong skeleton:
+    # the per-joint original raised IndexError for an out-of-range parent.
+    check=("    parent_list = parents.tolist()\n"
+           "    if any(not 0 <= parent_list[i] < i for i in range(1, len(parent_list))):\n"
+           "        raise RuntimeError('The GPU returned an invalid SMPL-X kinematic tree. Run the stage again.')\n")
+    source=source.replace(loop,check+loop).replace(old,'torch.matmul(transform_chain[parent_list[i]],')
+    scope=dict(lbs.batch_rigid_transform.__globals__)
+    exec(compile(source,'<PromptHMR kinematic tree bridge>','exec'),scope)
+    scope['batch_rigid_transform'].host_kinematic_tree=True
+    # lbs() looks the function up in its module globals at call time.
+    lbs.batch_rigid_transform=scope['batch_rigid_transform']
+
+
 def inference(stage,job,engine):
     import torch,joblib,numpy as np
+    host_kinematic_tree()
     from .compute_policy import gpu_memory_fraction
     from .memory_mode import announce,requested_mode
     from .progress_events import tqdm_events
@@ -221,5 +253,7 @@ def main(argv=None,engine=None):
         message=str(error)
         if isinstance(error,MemoryError) or 'out of memory' in message.lower():
             message='PromptHMR ran out of memory and stopped. Shorten the trim, reduce People or close other GPU applications. Both resource modes retain one-image batches; additional PromptHMR offloading is not implemented.'
+        from .compute_policy import gpu_reset_message
+        message=gpu_reset_message(message) or message
         emit('failed',message=message)
         return 1

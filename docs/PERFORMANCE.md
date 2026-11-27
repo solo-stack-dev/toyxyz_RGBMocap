@@ -33,7 +33,10 @@ The **Resource Safety** checkbox sits below Resource Mode and defaults **on**.
   samples must repeat; critical headroom below 256 MiB stops immediately.
   The desktop checks every 0.5 seconds. The VRAM budget subtracts the existing
   600 MiB Windows external-use margin, or 700 MiB for GPUs over 15 GiB, from
-  currently free VRAM. These thresholds have not been increased.
+  currently free VRAM. These thresholds have not been increased. On this AMD
+  build, free VRAM is the whole card's, read from the Windows GPU counters,
+  because ROCm reports only the worker's own use; batch and Low Memory choices
+  use the same value in both settings. See [AMD: Free VRAM](AMD.md#free-vram).
 - **Off:** skip that RAM/commit stop and remove the app's PyTorch allocator cap.
   This does not create additional memory. Actual allocation failures or system
   slowdowns can still occur; other applications and non-PyTorch allocations are

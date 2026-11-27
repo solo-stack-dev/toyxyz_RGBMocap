@@ -200,7 +200,7 @@ are downloaded locally; compiled camera modules and weights are not in Git.
 
 ## Controls and supported workflow
 
-- **One video**. **Camera > Fixed Camera** is the default and preserves the previous workflow. **Moving Camera / DroidCalib + Metric3D** tracks camera rotation and translation from the background. It requires the optional camera build and two additional models. Continuous focal-length changes/zoom, shot cuts, blur and poor background texture can break tracking or scale.
+- **One video**. **Camera > Fixed Camera** is the default and preserves the previous workflow. **Moving Camera / DroidCalib + Metric3D** tracks camera rotation and translation from the background. It requires the optional camera build and two additional models. Continuous focal-length changes/zoom, shot cuts, blur and poor background texture can break tracking or scale. A camera that barely moves gives DroidCalib too few keyframes and stops with `not enough values to unpack`; use Fixed Camera for such footage.
 - **People** defaults to **2**. **0** detects automatically, up to eight. This is
   a maximum count, not an identity selector. The intended people should be
   visible near the start; background people and occlusion can confuse tracking.
@@ -251,18 +251,77 @@ with HIP and all verifiers passed: SAM2 components equal to SciPy's labelling,
 torchvision GPU NMS, SDPA within 1e-4 of explicit attention, LieTorch GPU
 results and gradients within 2.1e-14 of its CPU implementation (SE3, Sim3,
 SO3, float64) and the DroidCalib correlation lookup within 1.6e-6 of a PyTorch
-reference. The worker path could not run end to end because the registered
-SMPL-X Neutral and SMPL Neutral bodies were not installed (every PromptHMR
-stage links them, and the pipeline constructor loads SMPL-X). The public-model
-stages were run directly in the installed runtime on a 120-frame (4 s) 1280×720
+reference. Without the registered bodies, the public-model stages were run
+directly in the installed runtime on a 120-frame (4 s) 1280×720
 single-person clip with a synthetic pan: tracking 34.7 s, SPEC calibration
 1.4 s, DroidCalib + Metric3D moving camera 15.4 s, ViTPose 7.7 s; peak PyTorch
 VRAM 3.89 GiB allocated / 6.96 GiB reserved. The recovered camera path
 (+1.43, +0.55, 0) matched the pan's 320:120-pixel right/down direction.
-On a nearly static camera DroidCalib's upstream backend stops with
-`not enough values to unpack` (too few keyframes); use Fixed Camera there.
-Image/video motion, world placement and post-optimization are not yet
-measured on AMD.
+
+#### Full pipeline, 2026-11-27
+
+The registered SMPL-X Neutral and SMPL Neutral bodies are still not installed
+on the test PC. Every stage links them and the pipeline loads SMPL-X, so the
+full pipeline ran with **synthetic stand-ins** in a separate data folder
+(`RGB_MOCAP_DATA`). The stand-ins have the official array shapes, a rough
+stick-figure skeleton, and vertices placed so that PromptHMR's real
+`smplx2smpl_joints.npy`, `smplx2smpl.pkl` and keypoint vertex ids give plausible
+joints. All 14 PromptHMR files and both Moving Camera files were the verified
+Model Manager files. These runs show that every GPU stage runs and computes
+correctly. They say nothing about motion quality with the real bodies.
+
+The stages ran through the GUI's own path: the `run_prompthmr` request,
+`mocap.paths.worker_command` for each stage, the GUI's worker environment and
+the Resource Safety guard. The test clip was `walk5s.mp4`: 5 s, 150 working
+frames at 1280×720. Two people were found, the dancer and a figure painted on a
+wall mural. Other agents' GPU and CPU jobs shared the PC during most runs.
+Times are each stage's own elapsed time, and VRAM is that worker's PyTorch peak.
+
+| Run | Prepare | Tracking | Camera, keypoints, image + video motion | World + post-optimization | Correction, preview and export preparation |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fixed Camera | 2.7 s | 72.3 s; 3.89 / 6.90 GiB | 75.5 s; 6.79 / 6.92 GiB, 7.3 GiB worker RAM | 16.4 s; 0.55 / 0.56 GiB | 44.2 s |
+| Moving Camera, panned crop (720×720) | 1.9 s | 61.4 s; 2.26 / 3.97 GiB | 115.5 s with DroidCalib + Metric3D; 6.80 / 6.93 GiB, 7.5 GiB worker RAM | 17.5 s | 21.8 s |
+
+VRAM figures are allocated / reserved.
+
+- Three Fixed Camera runs gave bit-identical poses, translations, shapes and
+  camera. The table shows the first; the other two took 47.9–48.8 s, 64.8–65.5 s,
+  14.4–14.5 s and 17.4–17.8 s for the same four stages.
+- The image and video models were checked against an FP32 CPU run on 6 frames.
+  FP32 on the GPU matched it within 5e-6 (rotation-matrix elements), 4e-6 m
+  (translation), 2.4e-5 (shape) and 7e-5 (contact logits).
+- The shipped AMP path differs from the CPU run by at most 9e-4 (about 0.06°)
+  and 0.65 mm. That is ordinary FP16 rounding.
+- Every output was finite, and the rotations were orthonormal within 5e-7.
+- The dancer's world path was 2.0 m over 5 s, with knee flexion of 7–122°.
+- The project opened in the GUI's `MainWindow` with both people in one world,
+  the `corrected_initial` result active and bone overlays on the video. FBX and
+  BVH export through File > Export's code path completed, giving 150 frames
+  with finite values.
+- The GUI's `QProcess` workers see only the RX 7900 XTX
+  (`HIP_VISIBLE_DEVICES=1`).
+
+Moving Camera on `walk5s.mp4` itself stops with
+`not enough values to unpack (expected 2, got 0)`, although the camera pans
+slightly. This is not an AMD fault:
+
+- DroidCalib's motion filter measured a mean flow of 0.95 (maximum 1.63, in
+  1/8-resolution pixels) against its 2.4 keyframe threshold. The native HIP
+  correlation kernel with AMP and a pure-PyTorch FP32 reference gave the same
+  values, so only one keyframe was kept and the upstream backend fails.
+- To exercise the path, a 720×720 window panning 470 px across the same footage
+  was used instead. It gave 12 keyframes, a refined focal length of 722.5
+  (from 720), and a camera that moved to the right as the content moved left.
+  The 150-frame camera track loaded in the app, and FBX and BVH exported.
+- Use Fixed Camera for footage with little camera motion.
+
+ROCm-specific change: smplx 0.1.28 indexes a list with a GPU tensor for each of
+SMPL-X's 54 joints. Each index is a hidden GPU-to-CPU sync, costing up to 16 ms
+under ROCm while other jobs use the GPU. One such read once returned an
+out-of-range parent (`IndexError` in `batch_rigid_transform`) and did not recur
+in four more runs or 300 stress iterations. `mocap/prompthmr_pipeline.py` now
+reads the kinematic tree once per forward pass, as MAMMA does. World and
+post-optimization outputs are bit-identical.
 
 Tracking first took 381 s for the same 120 frames: MIOpen's default find mode
 picked very slow solvers for the DeepLab segmentation convolutions. The worker

@@ -23,6 +23,8 @@ def gpu_memory_fraction(free,total):
     """
     from .resource_safety import enabled
     if not enabled():return 1.
+    from .amd_gpu import device_free_memory  # AMD fork: ROCm's free VRAM is per-process on Windows
+    free=device_free_memory(free,total)
     return max(0.,min(1.,(free-gpu_reserve(total))/total))
 
 
@@ -129,6 +131,21 @@ def retry_cuda(operation,batch,on_retry,oom_type=None,cleanup=None):
                 os.environ['RGB_MOCAP_EFFECTIVE_MODE']='low_memory'
                 announce('GPU inference','low_memory','Automatic recovery: reducing the image batch after CUDA memory pressure.')
             on_retry(batch)
+
+
+def gpu_reset_message(message):
+    """User guidance for a ROCm launch failure; None for any other error.
+
+    AMD fork, measured 2026-11-27: hipErrorLaunchFailure appeared only while
+    other processes ran GPU compute on the same card, together with a Windows
+    GPU engine timeout (LiveKernelEvent 141). The HIP context is then lost,
+    so it is not retried in-process like CUDA OOM. The message is display-only.
+    """
+    text=str(message)
+    if 'hipErrorLaunchFailure' not in text and 'unspecified launch failure' not in text.lower():return None
+    return ('The GPU stopped this job (hipErrorLaunchFailure: Windows reset the GPU work after a timeout). '
+            'This happens when other programs use the same GPU heavily at the same time. Close other GPU '
+            'programs and run it again; completed stages are reused.')
 
 
 def idle_timeout(last_output,last_cpu_change,now,limit=180):

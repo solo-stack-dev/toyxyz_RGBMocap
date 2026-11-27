@@ -199,8 +199,11 @@ available is disabled. Restore the original camera files before reconstructing.
 Resource monitoring remains active. Fitting can take several minutes even for
 a short clip; an animated progress indicator is used when the stage cannot
 report a meaningful percentage. The app uses SAM 2.1 and FP32 fitting; SAM 3.1
-standalone tests remain separate. No quantization, TF32, iteration reduction or
-physics simulation is enabled in this path.
+standalone tests remain separate. Landmarks and fitting run with TF32 off.
+Upstream SAM 2 code runs the masks stage under BF16 autocast and sets PyTorch's
+TF32 flags on GPUs that report compute capability 8 or higher, which includes
+the RX 7900 XTX (11.0). No quantization, iteration reduction or physics
+simulation is enabled in this path.
 
 Low Memory does not select smaller MAMMA camera sets, fewer fitting iterations
 or a lower-precision model. It keeps VGGT camera transformer blocks on CPU and
@@ -395,8 +398,29 @@ The full pipeline could not be run there because the registered MAMMA
 checkpoint, `verts_512.pkl` and the locked-head SMPL-X bodies were not installed.
 The masks stage was run through the real worker with the public SAM 2.1 large,
 YOLO12x and CLIP weights on two 60-frame 556×408 views: 57.9 s, peak PyTorch
-VRAM 2.11 GiB allocated / 2.48 GiB reserved, worker RAM 4.02 GiB. Landmarks,
-cameras, fitting and export are not yet measured on AMD.
+VRAM 2.11 GiB allocated / 2.48 GiB reserved, worker RAM 4.02 GiB.
+
+On 2026-11-27 every later stage ran through the real workers on the same PC.
+Without the registered files, they used stand-ins: a randomly initialised
+landmark network, a synthetic SMPL-X-format body, and synthetic two-person
+landmarks in a synthetic calibration.
+
+- Masks: 99 s for two 60-frame views; repeated runs were pixel-identical.
+- Landmark network: within 2.8e-6 of the CPU.
+- GeoCalib gravity: within 0.04° of the CPU.
+- 3D fit with the SDF intersection loss: 171 s, peak 0.81 GiB. It recovered
+  the synthetic motion to 12 mm mean vertex error.
+- Publish: 19.6 s; the result loads and plays in the app.
+
+See [AMD verification](AMD.md#mamma-stages-2026-11-27). Pose quality with the
+real checkpoint on real footage, VGGT-Omega and export into Blender have not
+been tested on AMD.
+
+The fit reads SMPL-X's kinematic tree once per forward pass. With smplx's own
+code, each pass made 54 GPU-to-CPU syncs, which cost far more on ROCm for
+Windows than under CUDA. The results are bit-identical. Fitting still slows
+noticeably while other programs use the GPU, mostly in the last run's
+pytorch_sdf queries.
 
 The worker sets `MIOPEN_FIND_MODE=FAST` (unless already set): with MIOpen's
 default find mode some convolutions (dilated ones in particular) took 27× longer

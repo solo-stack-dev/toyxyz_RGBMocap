@@ -29,7 +29,8 @@ def current_batch_size(frames, width, height, *, enabled=True, low_memory=False,
     if not enabled or low_memory:return 1
     import torch,psutil
     from .compute_policy import gpu_reserve,ram_reserve
-    free,total=torch.cuda.mem_get_info()
+    from .amd_gpu import mem_get_info
+    free,total=mem_get_info()
     allocated=torch.cuda.memory_allocated()
     cached=max(0,torch.cuda.memory_reserved()-allocated)
     cap=torch.cuda.get_per_process_memory_fraction()*total
