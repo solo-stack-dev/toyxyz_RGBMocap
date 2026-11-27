@@ -1,5 +1,240 @@
 # Source package validation
 
+Historical PEAR results below describe earlier versions. For current real-time tracking, use [RGB MoCap Live](https://github.com/toyxyz/rgbmocap_live).
+
+## Automatic floor alignment for FBX and streaming
+
+- Rebuilt prepared FBX references for existing FlowHMR and ExMR takes at
+  opposite automatic floor heights. Generic, symmetrical Generic and Manny FBX
+  were checked against the same takes corrected at explicit Y=0. The source
+  animation and shared scene placement remain recorded in the project.
+  After Blender reimport, sampled bone positions differed by at most 0.12 mm
+  from the explicit-zero outputs. The 999-frame PMX skeleton FBX roundtrip
+  measured at most 0.35 mm for the animated body and its dependent bones.
+- Tested the automatic-height scenario with Manny and Quinn in Blender and
+  in UE 5.7.4 Legacy and Interchange. Verified native UE 5.8.4 Live Link
+  reception and the Blender add-on with the same reference transforms and a
+  single outgoing translation. PMX character retargeting and VMD reimport
+  were checked across a 999-frame take.
+- Contact is still approximate after retargeting to a different foot geometry.
+  In the measured FlowHMR → Manny and ExMR → Quinn clips, the median locked
+  sole remained roughly 3 mm and 6 mm below the floor respectively for both
+  automatic-aligned and explicit-zero output.
+
+## RGB MoCap Live separation
+
+- On Windows with an RTX 5090, ran ExMR, FlowHMR, GVHMR, PromptHMR and
+  GEM-X on a 72-frame video segment. MAMMA processed four synchronized cameras
+  with manual calibration over 63 frames and automatic VGGT-Omega and GeoCalib
+  calibration over 93 frames. FlowHMR also processed a 24 fps source with RIFE
+  interpolation to 30 fps and VGGT-Ω OPT in Low Memory mode.
+- All six models produced FBX, BVH and retargeted character animation.
+  Blender 4.5 opened or imported 28 results, including Blender bundles, UE5 Quinn
+  FBX and a Live Link reference rig. Verified the 16-frame desktop preview,
+  project Copy/reopen, a 72-frame face CSV and real face-smoothing parity with
+  the previous implementation.
+- Confirmed changing poses over the Blender stream for all six models and baked
+  72 frames with the Blender receiver. A native Unreal Engine 5.8.4 listener
+  received the animated body skeleton, reference subject and 52 face curves
+  through built-in Live Link. The Unreal check measured data reception.
+- Ran `update.cmd --verify-all` against an isolated existing installation.
+  Setup retained all six runtime groups, existing models and projects, and
+  verified legacy GeoCalib support. Ran `install.cmd` in a source folder with no
+  installed runtimes using verified download caches. All six runtime profiles,
+  the new GeoCalib overlay and the installed CLI passed.
+- Checked the desktop model list, Model Manager and retired CLI command.
+  The Windows regression suite passed 87 tests and skipped one symlink test.
+
+## VGGT-Omega camera optimization
+
+- Ran the FlowHMR moving-camera worker on a 900-frame clip and MAMMA automatic
+  calibration on a synchronized four-camera scene in Automatic and Low Memory,
+  with OPT enabled and disabled for each mode. The same checkpoint and camera
+  samples were used in each pair. The FlowHMR run returned all 900 camera poses.
+  MAMMA produced a four-camera calibration and a capture in each mode.
+- Checked default-on behavior, explicit opt-out, project and saved-default
+  restoration, CLI settings and camera-cache separation. Static FlowHMR and
+  manual MAMMA bypass the optimization.
+- A separate three-camera scene intermittently failed the GeoCalib gravity
+  quality check across both VGGT modes. Matching prepared images and VGGT input
+  matrices were verified across retries within the same mode.
+  [Camera VRAM and measurement scope](PERFORMANCE.md#vggt-camera-memory-with-opt)
+
+## CLI camera rotation refinement
+
+- Ran animated Blender exports with refinement on and off for 72-frame
+  moving-camera FlowHMR and ExMR takes. FlowHMR accepted five of twelve
+  samples. ExMR rejected all twelve samples and kept the saved camera.
+  Comparing every exported frame in Blender 4.5 showed changed FlowHMR
+  camera rotation, camera-center differences below 2e-7 m, and identical
+  body transforms. The ExMR camera and body transforms matched exactly.
+- Both six-frame FlowHMR preview MP4s rendered with the camera visible.
+  The refined preview waited for the CPU worker and reported the same
+  five accepted samples. A fresh static-camera reconstruction saved
+  the preference, its Blender export skipped refinement, and saving the
+  preference off retained the original camera file hash.
+- Reproduced the Windows progress-file sharing error by holding the file
+  open during replacement. The worker emitted the update on stdout and
+  resumed writing progress files when the reader released the file.
+
+## Windows CLI multi-video integration matrix (2026-11-24)
+
+- Tested 48–72 frame excerpts of dance, exercise, a short video, a
+  two-person clip and a synchronized two-camera pair on an RTX 5090.
+  The CLI used normal result publication and export entry points.
+- ExMR ran fixed and moving camera with different smoothing and contact
+  settings. FlowHMR ran fixed camera and 5-frame moving camera sampling
+  with HaMeR and Low Memory. CLI argument choices now match the FlowHMR
+  worker. Invalid cadence and the unsupported GVHMR moving camera option
+  were rejected with exit code 2 before creating a project.
+- GEM-X published both raw and corrected SOMA motion. PromptHMR ran a
+  two-person interaction in fixed camera and a single person in moving
+  camera with DROID. Both manual MAMMA calibration and automatic VGGT
+  camera and GeoCalib gravity estimation ran on the same camera pair.
+- GVHMR accepted explicit fixed camera and ran with the three refinements
+  disabled and enabled. ExMR was re-corrected on a project copy using a
+  different preset and a manual floor, then exported to BVH.
+- Blender 4.5 opened 12 FBXs, two BVHs and four Blender files. Sampled
+  finite bone transforms and confirmed changing poses, including a skinned
+  Quinn, the two-person PromptHMR bundle and a two-camera MAMMA scene.
+  The standalone Blender receiver streamed each offline model and baked
+  seven actors in total. Reopening each baked scene preserved its actions.
+- Unreal Engine 5.8.4 received 52 body bones and 52 facial curves from the
+  new ExMR reconstruction. The neutral face frame and CSV export also
+  succeeded. Windows regression tests recorded 81 passes and one skip.
+- PEAR tracked seven consecutive samples both with and without smoothing,
+  and reported four samples from a synchronized pair. The normal Camera
+  Align workers created a calibration from the pair. The CLI loaded it
+  and fused both views for all four requested frames.
+
+## Windows multi-model CLI and integration
+
+- Ran offline GPU reconstruction for FlowHMR, GVHMR, PromptHMR, GEM-X and
+  MAMMA with the installed workers. FlowHMR completed static and moving
+  camera runs, including HaMeR. GVHMR completed the base run and a run with
+  HTD, FootMR and HandFlow enabled. PromptHMR used fixed camera. GEM-X
+  used native SOMA output. MAMMA used two synchronized videos and a saved
+  camera calibration. The automatic MAMMA alignment test could not run
+  with the linked runtimes in the isolated checkout.
+- Confirmed SAM 3.1 tracking of two people for all 48 frames and RIFE
+  interpolation of a 24 fps clip to 30 fps. A version 1
+  batch planned and ran contact correction followed by BVH export. Also
+  verified manual contact edits and reset, a project copy, Generic and
+  Mannequin FBX export, a Blender bundle, a combined PromptHMR bundle,
+  a native MAMMA Blender scene, Live Link reference FBX, and retargeting
+  to both FBX and VMD. Rendered preview MP4 with the real Qt/OpenGL viewport,
+  including a project reconstructed with MAMMA.
+- Tracked faces for all 48 test frames, set and reset the neutral frame,
+  and exported Live Link Face CSV. A Blender protocol client received
+  the live rig, poses and a requested bake. An installed Unreal Engine
+  5.8.4 editor with RGB MoCap Connect received 52 body bones and 52 facial
+  curves. This check verified reception in Unreal.
+- Verified PEAR GPU tracking with single and dual video inputs. Dual
+  input delivered samples for consecutive requested frames and reported
+  both views available with no alignment. Windows camera enumeration ran.
+  Camera capture and aligned PEAR fusion were outside these integration
+  checks.
+- In a separate model store, imported a pinned FlowHMR configuration,
+  previewed and confirmed removal, re-imported it, and exercised cached
+  and official downloads. The installed model store was preserved.
+- The Windows regression suite ran 81 tests, with 80 passing and one
+  symbolic-link test skipped on this Windows account.
+
+## ExMR command line and desktop parity
+
+- Windows with the private runtimes, actual GPU inference, and a 48-frame clip
+  using a Unicode filename with spaces. Single-person ExMR completed from the
+  CLI and independently from the desktop. The working video, tracking file,
+  and camera array matched byte for byte and the keypoints were identical.
+  The maximum difference across raw global body pose elements was below
+  9e-7 in this test.
+- The desktop opened the CLI project and re-corrected it. The CLI also
+  re-corrected and exported the desktop project. Dry run preserved the
+  project manifest and a duplicate export request preserved the existing
+  file. Two-person reconstruction exported two independent FBXs with and
+  without motion correction.
+- Blender 4.5 imported all 48 animation frames of the Generic, Manny and
+  Quinn FBX exports. The existing FlowHMR desktop workflow also completed
+  GPU reconstruction and preview preparation in the same checkout.
+
+## Unreal Live Link on UE 5.6.1 (2026-11-25)
+
+- Built the RGB MoCap sender on stock UE 5.6.1 / Win64 and passed its
+  startup handshake. Built both RGB MoCap Connect modules with stock
+  BuildId 43139311.
+- Verified the packaged files and loaded both modules from the extracted ZIP
+  in a clean content-only UE 5.6.1 project. A native Live Link probe received
+  52 body bones, their reference pose and 52 facial curves across four
+  matching source frames.
+- The same sender setup built and passed startup verification on stock UE 5.7.4
+  and 5.8.4. Each build used a separate folder. Switching engines preserved the
+  three built DLLs and selected the last successful sender.
+- Packaging rejected an incorrect engine descriptor, a mismatched BuildId
+  and a changed receiver source file. The Windows regression suite ran 82
+  tests, with 81 passing and one symbolic-link test skipped.
+
+## Unreal Live Link prebuilt sender and receiver
+
+- Loaded the public Win64 bundles in clean app and Unreal projects on Epic
+  Games Launcher 5.6.1, 5.7.4 and 5.8.4. Checked the sender's local handshake
+  and reception of synthetic body, reference and face subjects. UnrealBuildTool
+  stayed inactive during the prebuilt checks.
+- Verified the ZIP contents and SHA-256 checksums and rejected a modified
+  sender DLL. The exact build IDs are listed in the
+  [Unreal Live Link guide](UNREAL_LIVE_LINK.md#prebuilt-downloads).
+
+## Unreal Live Link sender on UE 5.8 (2026-11-23)
+
+- With the previous `BuildSettingsVersion.V6` and 5.7 include order,
+  `Setup_UnrealStream.cmd --engine` against installed UE 5.8.4 stopped before
+  compiling: UnrealBuildTool rejects an editor target that changes
+  `UnreachableCodeWarningLevel`, `ReturnTypeWarningLevel` and
+  `DanglingWarningLevel`, because it shares build products with UnrealEditor.
+- With `Latest` for both settings, setup built the provider and passed its
+  startup verification on installed UE 5.8.4 and on UE 5.7.4, using Visual
+  Studio 2022 (MSVC 14.44) on Windows with an RTX 4080.
+- The RGB MoCap Connect receiver also compiled from source against UE 5.8.4
+  without warnings. Both modules loaded in an existing project's editor and
+  Tools > RGB MoCap Connect opened. End-to-end streaming into that UE 5.8
+  editor was not part of this check.
+
+## Unified Model Manager (2026-11-20)
+
+- In an isolated Windows app, verified every workflow tab and the Installed
+  Models filters. Confirmed shared deletion from both FlowHMR and ExMR,
+  including the affected workflows, estimated space and exact file paths.
+  Enter on the default Cancel button, Escape and closing the prompt all
+  preserved the selected files.
+- The Windows GUI and its normal workers downloaded and re-downloaded pinned
+  FlowHMR files. Download All also downloaded OSNet from Google Drive.
+  Deleting a shared SAM configuration changed both workflows to Missing.
+  Importing the correct file restored Ready. Invalid replacement files
+  were rejected.
+- Re-imported the official SMPL-H file after deletion, recreated the two
+  runtime hardlinks and read the model through a recreated link. Verified
+  export model preflight and preservation of the external source and an
+  unrelated installed file.
+- The Windows regression suite passed 27 tests. Its symbolic-link test
+  required privileges unavailable on that Windows run and passed in WSL,
+  together with the other seven model management tests. The WSL tests covered
+  interrupted removal, active PEAR bundle cleanup and external file protection.
+
+## RGB MoCap Connect 0.5.0
+
+See the [Unreal receiver validation](../unreal_plugin/RGBMoCapMetaHuman/VALIDATION.md#050-mannequin-and-mixed-targets)
+for Manny and Quinn, mixed MetaHuman face streaming and the UE 5.7.4 Win64 ZIP.
+
+## UE5 Mannequin bind pose and foot spacing (2026-11-20)
+
+- Reimported rig-only and skinned FBXs for a 120-frame sample in Blender.
+  The bind transforms of all 88 bones and the evaluated poses across the
+  clip matched between both exports.
+- The Unreal Engine 5.7 Legacy importer loaded the animation on the stock
+  `SK_Mannequin`. Sampled bone positions matched between the rig-only and skinned
+  exports.
+- Added a regression test for scaled horizontal ankle spacing. All 20 tests
+  in the source regression suite passed.
+
 ## UE5 Mannequin FBX with optional mesh (2026-11-20)
 
 - The app export worker wrote with the bundled Blender 4.5 runtime. The export
@@ -33,6 +268,9 @@
 
 ## Unreal streaming release review and portable sample (2026-11-19)
 
+The sample project ZIP has been retired. For the current receiver download
+and setup, see [MetaHuman Connect](UNREAL_LIVE_LINK.md#recommended-metahuman-connection).
+
 - Two completed Astra reviews assessed the sender, reference export, lifecycle,
   protocol and release evidence (37,030 total API tokens). The final review
   accepted the source fixes with no demonstrated remaining release blocker,
@@ -62,9 +300,9 @@
   head alignment, changing motion and sender restart followed by stock-source
   recreation passed. No forced skeletal updates or custom receiver module was
   used. Concurrent local providers were isolated only in the test transport.
-- The separate sample ZIP contains 315 payload files plus its hash manifest
+- The separate sample ZIP contained 315 payload files plus its hash manifest
   (316 entries), 965,438,961 uncompressed bytes and 863,390,994 archive bytes.
-  CRC and every payload SHA-256 passed. It excludes caches, build binaries,
+  CRC and every payload SHA-256 passed. It excluded caches, build binaries,
   private test modules, model weights and source video/motion. Local DNA import
   provenance was cleared from the staged copies without changing runtime DNA;
   the public asset metadata audit found no private paths or local Subject ID.
@@ -73,8 +311,8 @@
   without missing assets, junctions or a custom module. The extracted copy also
   passed the real Simulate/live/reconnect checks after the documented actual
   Subject configuration. Restoring the distributed default Subject None left
-  every payload hash unchanged. The English README and Epic asset notices are
-  included; sample assets are distributed separately from the source checkout.
+  every payload hash unchanged. The released ZIP included the English README
+  and Epic asset notices.
 - Archive SHA-256:
   `6d787818d4b13ab4d5bd49395ff29e1cf2f5fa4336585f410deed0652d1e11c1`.
 

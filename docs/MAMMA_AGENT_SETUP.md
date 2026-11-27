@@ -108,8 +108,7 @@ shared ROCm toolchain is installed, excluding Visual Studio, models and
 projects. Downloaded package/source archives are about **1.98 GiB**, excluding
 Python, weights and the 1.25 GiB of toolchain wheels.
 The ten models total about **7.80 GiB**, or **3.53 GiB additional** if shared VGGT is
-already available. GeoCalib is also shared with PEAR (about 0.108 GiB); count it
-once. Automatic camera gravity uses the base Flow/Python 3.10 alignment overlay
+already available. GeoCalib accounts for about 0.108 GiB. Automatic camera gravity uses the base Flow/Python 3.10 alignment overlay
 installed by `install.cmd`, in a separate child process before 3D fitting. Do not
 inject its cp310 packages into MAMMA's Python 3.11 runtime. Manual camera data
 bypasses both automatic camera models. Confirm space on the app drive, not just a different drive.

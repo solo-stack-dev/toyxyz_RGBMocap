@@ -40,7 +40,7 @@ RX 7900 XTX (24 GB), Ryzen CPU with integrated Radeon, Windows 11, 2026-11-20.
 
 | Check | Result |
 | --- | --- |
-| `install.cmd`: all six base runtimes, PEAR support, camera alignment | Installed and hash-verified; PEAR's GPU self-test passes |
+| `install.cmd`: all six base runtimes and camera alignment | Installed and hash-verified (2026-11-20, when it also installed the since-removed PEAR support) |
 | GPU ops in the base runtime | matmul (FP32, FP16, BF16), conv2d, scaled-dot-product attention, torchvision NMS and RoIAlign pass on the 7900 XTX |
 | `Setup_GEMX.cmd` and GEM-X reconstruction | A 5 s, 150-frame clip in 140 s, peak 3.6 GiB VRAM, with contact correction; the result loads in the app |
 | `Setup_SAM31.cmd` | Installed; native BF16 attention check passes |
@@ -61,9 +61,7 @@ ROCm change: [PromptHMR](models/PROMPTHMR.md#full-pipeline-2026-11-27).
 
 Not verified yet, because they need registered body files the developer has not
 installed: ExMR, FlowHMR and GVHMR reconstruction, MAMMA beyond the stages
-above, PromptHMR with the real SMPL-X/SMPL bodies, and the PEAR live preview
-(its detector and network were measured outside the worker; see
-[PEAR live preview](#pear-live-preview-2026-11-27)).
+above, and PromptHMR with the real SMPL-X/SMPL bodies.
 See the [model guides](models/README.md).
 
 ### ExMR, FlowHMR and GVHMR stages, 2026-11-27
@@ -87,44 +85,16 @@ GVHMR refine stage, HandFlow and contact correction (SMPL-X Neutral); ExMR and
 FlowHMR features (SAM 3D Body, MANO Right); FlowHMR motion (SMPL-H Neutral); and
 SMPL BVH/FBX export of these models.
 
-### PEAR live preview, 2026-11-27
+### PEAR live preview
 
-Official `pear_model.pt` and YOLOv8s from Model Manager. The PEAR SMPL-X
-2020/FLAME geometry is not installed, so the worker (`pear_live`) stops at
-"Loading PEAR models…", and the app asks for the missing models before starting
-it. These checks ran
-`mocap.pear.core.Pear` (fast profile) directly, frame by frame, on the 5 s
-`walk5s.mp4` clip (122 frames at 1280 × 720). Other agents' GPU jobs were running
-during every timing.
-
-| Check | Result |
-| --- | --- |
-| GPU choice in the worker process | `HIP_VISIBLE_DEVICES=1`: the RX 7900 XTX; the integrated Radeon (gfx1036) is hidden |
-| Detection, FP16 encoder in a HIP graph, FP32 decoder | 122/122 frames with a person; all outputs finite; rotations orthonormal within 3.6e-7 |
-| Against an FP32 CPU run | FP32 GPU within 0.04° on every joint rotation. The FP16 encoder differs by up to 1.5°, as FP16 does on the CPU (1.3°); the HIP graph's output equals eager FP16 exactly |
-| Speed, lightest contention seen | 25.0 ms median per frame (40 fps), 27.9 ms p95, with the filter off. 27.3 ms (37 fps) with the One Euro filter on. Under heavy contention: 35–320 ms |
-| Speed, **uncontended** (same script, GPU otherwise idle) | 26.2 ms median (38 fps), 27.9 ms p95, 29.8 ms maximum with the filter off; 26.2 ms median, 27.9 ms p95 with the One Euro filter on. First five frames 26–44 ms. The "lightest contention" row above was effectively uncontended |
-| VRAM | Peak 1.64 GiB allocated, 1.79 GiB reserved (the same uncontended) |
-| Load and warm-up | 7–30 s load, 8–14 s network warm-up, 2–15 s detector warm-up, depending on contention. Uncontended: 6.0–7.7 s load, 6.9–7.0 s network warm-up, 1.5 s detector warm-up |
-
-Not run, because they need the geometry: fixed-length bone calibration, Reset
-Bones, bone output and World Position on real bones, and the GUI Start/Stop
-cycle. Camera Align also needs the gated VGGT-Omega file.
-
-Two ROCm problems were found and fixed:
-
-- `torch.cuda.mem_get_info()` counts only the calling process's memory under ROCm
-  on Windows. It reported 23.8 GiB free while the card had 16.6 GiB in use, so the
-  Resource Safety VRAM cap ignored other workers. `mocap/amd_gpu.py`
-  `device_free_memory()` now reads adapter-wide usage from the Windows GPU
-  counters, and `compute_policy.gpu_memory_fraction()` uses the smaller value.
-  This affects every worker that uses that cap. The batch and path decisions
-  now use the same value; see [Free VRAM](#free-vram).
-- ROCm loads each GPU kernel the first time it is used. A blank warm-up image
-  produces no candidate boxes, so the detector's NMS kernels loaded on live
-  frames: frame 0 took 369–516 ms and a later frame 130–400 ms. PEAR's warm-up
-  now runs both common image shapes and the NMS step with synthetic boxes. The
-  first frame now takes 42–45 ms.
+Upstream moved PEAR real-time tracking to
+[RGB MoCap Live](https://github.com/toyxyz/rgbmocap_live), so this repository no
+longer contains it. Before the move (2026-11-27), PEAR's detector and network ran
+on the 7900 XTX at 26 ms per frame (38 fps), peak 1.6 GiB VRAM, with FP32 output
+within 0.04° of the CPU. One ROCm fix from that work belongs in an AMD port of
+RGB MoCap Live: ROCm loads each kernel on first use, and a blank warm-up image
+yields no boxes, so the detector's NMS kernels must be warmed with synthetic
+boxes or the first live frames stall for 130–520 ms.
 
 ### MAMMA stages, 2026-11-27
 
@@ -212,7 +182,7 @@ agents' GPU jobs running. A second process held a known amount of VRAM while a
 measuring process compared ROCm's value with the new one; Windows' per-process
 counters (`\GPU Process Memory(*)`) separated the holder from other programs.
 Measured in every interpreter that imports this code: `runtime\python.exe`
-(Python 3.10.22, the base of the GVHMR, HTD, HandFlow, FlowHMR and PEAR
+(Python 3.10.22, the base of the GVHMR, HTD, HandFlow and FlowHMR
 runtimes), `runtime_exmr\python.exe` (Python 3.12.10, ExMR and the base of the
 GEM-X environment) and the MAMMA and PromptHMR Pythons (3.11.17). In each, a
 6 GiB hold lowered the device-wide value by the holder's own counter

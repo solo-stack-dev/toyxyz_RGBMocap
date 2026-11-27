@@ -1,5 +1,54 @@
 # Verification scope
 
+## 0.5.1 clavicle rest calibration
+
+The offline measurement used a 495-frame FlowHMR take with a T-pose Mixamo
+target and a 2,267-frame take with an A-pose PMX target. Blender baked both.
+The T-pose result matched the previous chest-relative transfer. The A-pose
+target received about 3.2 degrees of reference lift. In both takes the tested
+pelvis, spine and leg joint positions matched the baseline.
+
+A UE 5.8.4 commandlet compared 248 saved poses on each stock mannequin and
+a T-pose control. The geometry-derived lift was about 7.9 degrees for Manny
+and 7.1 degrees for Quinn. A 12-degree one-sided shrug remained 12 degrees.
+The T-pose control and tested leg channels matched the baseline.
+
+## Prebuilt Windows bundles
+
+Clean app and Unreal projects loaded the paired archives on Epic Games Launcher
+UE 5.6.1 (BuildId 43139311), 5.7.4 (47537391) and 5.8.4 (55116800).
+Sender setup completed its startup handshake. The installed editor received
+the test body's animation, reference pose and face subjects over Live Link.
+UnrealBuildTool did not run during sender setup or the scripted receiver check.
+These checks use synthetic frames. Actor deformation tests are described below.
+
+## 0.5.0 mannequin and mixed targets
+
+Tested in Unreal Engine 5.7.4 / Win64 with the live app sender and saved
+motion for two people. The real Slate panel connected a stock Manny
+Skeletal Mesh Actor and a stock Quinn Character Blueprint. It rejected
+wrong target types and displayed each actor's type beside its source.
+
+A timeline seek changed both mannequins' hand and finger poses. The hand
+and foot IK guides matched their driven joints in component space. Manny
+shared a source with an assembled MetaHuman receiving tracked-face test
+coefficients. The MetaHuman used the face animation class while Manny
+and Quinn stayed body-only. Disconnect restored the original animation
+on the mixed row while Quinn kept streaming on the other row. Undo
+restored the mannequin connection and its target type.
+
+The native solver check used 51 samples from a 52-bone recording and 22
+Native77 samples on each stock mannequin mesh and two leg-length variants.
+Leg lengths stayed fixed. The IK guides followed their driven joints.
+Reachable samples preserved the horizontal ankle spacing at target scale.
+Reverse-order evaluation reproduced the forward poses.
+
+Saving an active connection restored the original animation class in the
+saved level and resumed live preview in the editor. A separate load verified
+that both mannequin target types and their enabled state were serialized.
+
+## 0.4.0 MetaHuman release checks
+
 Release 0.4.0 targets stock Unreal Engine 5.7.4 / Win64, BuildId 47537391.
 Checks use authored diagnostics and separately installed MetaHuman content;
 diagnostics, character assets, recorded motion and private results are excluded

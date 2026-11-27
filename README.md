@@ -43,16 +43,25 @@ https://github.com/user-attachments/assets/3353f5ca-6393-40af-822f-210a77f51003
 
 ## Install and run
 
-1. Install [Git for Windows](https://git-scm.com/download/win). Open **Command Prompt**
-   in a writable folder where you want to install RGB MoCap, then clone the repository:
+The steps below cover Windows. For the experimental x86-64 Linux AppImage and
+source installation, see the [Linux guide](https://github.com/toyxyz/toyxyz_RGBMocap/blob/linux_support/docs/LINUX.md#test-the-appimage-on-linux-mint).
+The AppImage was tested on WSL 2. Native Linux Mint testing is welcome.
+
+> [!IMPORTANT]
+> On Windows 11, Smart App Control in **On** mode may block the unsigned private
+> Python runtime used by RGB MoCap. This can stop installation or launch.
+> See [Smart App Control troubleshooting](docs/USER_GUIDE.md#smart-app-control-on-windows-11).
+
+1. Install [Git for Windows](https://git-scm.com/download/win). Use a short, writable
+   installation path such as `C:\RGBMoCap`. Open **Command Prompt** to clone
+   the repository. Adjust the path if you need a different folder.
 
    ```cmd
-   git clone https://github.com/solo-stack-dev/toyxyz_RGBMocap.git
-   cd toyxyz_RGBMocap
+   git clone -b amd-rocm https://github.com/solo-stack-dev/toyxyz_RGBMocap.git C:\RGBMoCap
+   cd /d C:\RGBMoCap
    ```
 
 2. Prepare the runtimes for ExMR, FlowHMR and GVHMR with their supported add-ons,
-   plus PEAR live-preview support,
    Blender, FFmpeg and native motion correction. AI weights and registered body
    files are downloaded separately in Model Manager:
 
@@ -69,19 +78,23 @@ https://github.com/user-attachments/assets/3353f5ca-6393-40af-822f-210a77f51003
    Keep the console open while the app runs. Prepare the AI model files separately
    using **Model Manager**; some require account registration and manual download.
 
+If setup fails with `WinError 3` or `WinError 206` and the error shows a long
+path, see [Windows path length troubleshooting](docs/USER_GUIDE.md#windows-path-length-during-installation).
+
 To update, close the app and run `update.cmd` from the same folder. See the
 [installation guide](docs/USER_GUIDE.md#install) for disk space, prerequisites
-and recovery.
+and recovery. If you used PEAR in RGB MoCap, see
+[real-time tracking and existing installations](docs/USER_GUIDE.md#real-time-tracking).
 
-Updates reuse recently verified, unchanged runtimes. If PEAR or camera-alignment
+Updates reuse recently verified, unchanged runtimes. If MAMMA camera-alignment
 support preparation fails after the base installation succeeds, the base app
-remains usable; rerun `install.cmd` to retry the unavailable support. See
+remains usable. Rerun `install.cmd` to retry the unavailable support. See
 [verification and repair](docs/USER_GUIDE.md#installation-verification-and-repair).
 
 ### Optional model runtimes
 
-`install.cmd` prepares ExMR, FlowHMR, GVHMR and the small shared-runtime support
-for [PEAR live preview](docs/models/PEAR.md). Install the following only if
+`install.cmd` prepares ExMR, FlowHMR, GVHMR and camera alignment support
+for MAMMA. Install the following only if
 you use them, after the base installation:
 
 | Model | Separate setup command | Installation and usage |
@@ -89,6 +102,7 @@ you use them, after the base installation:
 | MAMMA | `Setup_MAMMA.cmd` | [MAMMA guide](docs/MAMMA.md) |
 | PromptHMR | `Setup_PromptHMR.cmd` | [PromptHMR guide](docs/models/PROMPTHMR.md) |
 | GEM-X | `Setup_GEMX.cmd` | [GEM-X guide](docs/models/GEMX.md) |
+| ViDiHand2 (experimental) | `Setup_ViDiHand2.cmd` (source only, reuses FlowHMR) | [ViDiHand2 setup and workflow](docs/FIRST_PERSON_ARMS.md#local-runtime-setup) |
 
 MAMMA and PromptHMR require **Visual Studio 2022 or newer** with **Desktop development
 with C++** and a Windows SDK for local native builds. No CUDA Toolkit is needed: setup
@@ -101,10 +115,6 @@ GEM-X uses the existing ExMR Python base with its own pinned inference packages.
 Run its separate setup after `install.cmd`, then prepare its public files in
 **Model Manager**. It does not require the C++ build tools.
 
-PEAR reuses the base shared runtime with a small support overlay prepared by
-`install.cmd` and `update.cmd`. No separate setup or compiler is required.
-Model files are prepared separately.
-
 For optional text-prompt and click-guided **Find person** tracking on Windows,
 run `Setup_SAM31.cmd` after the base setup. Then choose **SAM 3.1** next to
 **Find person** and use **Auto Download** on its 1.75 GB checkpoint row in
@@ -116,7 +126,7 @@ See the [SAM 3.1 tracker guide](docs/models/SAM31.md#vram-use).
 **Track Face** adds CPU face tracking for saved video. The 3D viewport shows
 facial landmarks on SMPL-X, SMPL-H and SOMA surfaces. **Export Face** saves
 ARKit-style coefficients alongside the chosen motion as TXT or Unreal Live Link Face CSV.
-Face preview landmarks and Unreal-streamed expression coefficients use One Euro smoothing automatically. **Set Neutral** beside Track Face calibrates the selected person from the current frame, with saved per-person baselines and Reset. Saved face coefficients can also accompany Unreal Live Link body streaming; enable **Face** in the separately installed MetaHuman Connect plugin. See [Face capture](docs/USER_GUIDE.md#face-capture) and [face streaming](docs/UNREAL_LIVE_LINK.md#optional-metahuman-face-streaming).
+Face preview landmarks and Unreal-streamed expression coefficients use One Euro smoothing automatically. **Set Neutral** beside Track Face calibrates the selected person from the current frame, with saved per-person baselines and Reset. Saved face coefficients can also accompany Unreal Live Link body streaming; enable **Face** in the separately installed RGB MoCap Connect plugin. See [Face capture](docs/USER_GUIDE.md#face-capture) and [face streaming](docs/UNREAL_LIVE_LINK.md#optional-metahuman-face-streaming).
 
 ### Install with an AI agent
 
@@ -154,8 +164,14 @@ MAMMA's [agent setup guide](docs/MAMMA_AGENT_SETUP.md) and the
 Provider login and license acceptance remain your responsibility;
 do not put passwords or account tokens in the agent chat.
 
+For scripted reconstruction, export and streaming, see the [command-line guide](docs/CLI.md).
+
 ## Features
 
+- Optionally use RIFE frame interpolation for videos below 30 fps before offline
+  reconstruction. The standard converter is the default. [RIFE setup and usage](docs/USER_GUIDE.md#rife-frame-interpolation)
+
+- Manage model files across workflows in one window. See which workflows share each file, filter to dedicated models, and remove installed files after reviewing the affected workflows. [Model Manager guide](docs/USER_GUIDE.md#prepare-models)
 - Reconstruct one or several people and preview the body mesh and animation bones.
 - Reduce sliding with foot/palm contact correction and editable contact timings.
 - Retarget motion to Mixamo FBX, VRM and PMX humanoid characters.
@@ -165,13 +181,15 @@ do not put passwords or account tokens in the agent chat.
 - Export animation for the stock UE5 Manny or Quinn skeleton. Include the bundled skinned mesh when the Unreal project has no mannequin assets. [UE5 mannequin FBX guide](docs/USER_GUIDE.md#ue5-mannequin-fbx)
 - Export the current take, all takes for checked people, or individual takes. The export dialog shows what to do for each unavailable take. [Export guide](docs/USER_GUIDE.md#fbx-and-blender)
 - Stream selected people's bones to Blender during playback or scrubbing, then bake their full recorded motion into Blender Actions. [Download the Blender add-on ZIP](blender_addon/rgbmocap_bone_stream.zip?raw=1) · [Installation and controls](docs/USER_GUIDE.md#stream-bones-to-blender)
-- Stream body motion and optional facial expressions to MetaHuman actors in Unreal Engine through Live Link. [Download the MetaHuman Connect plugin ZIP (UE 5.7.4 / Win64)](https://github.com/toyxyz/toyxyz_RGBMocap/releases/download/unreal-metahuman-connect-v0.4.0/RGBMoCapMetaHuman_UE5.7.4_Win64_v0.4.0.zip) · [Installation and controls](docs/UNREAL_LIVE_LINK.md)
+- Stream motion to UE5 Manny and Quinn or to MetaHuman actors through Unreal Live Link. RGB MoCap Connect 0.5.1 adds rest-pose clavicle compensation. MetaHumans also support tracked expressions. [Prebuilt Windows bundles and installation](docs/UNREAL_LIVE_LINK.md#prebuilt-downloads) · [Controls and manual retargeting](docs/UNREAL_LIVE_LINK.md)
 - Preview and correct GEM-X's native SOMA motion, retarget to humanoid characters, and export the Native77 skeleton as FBX or BVH. The Blender bundle includes the evaluated surface and input video.
 - Save side-by-side input video and the current 3D viewport as MP4 with **File > Export Preview...** (offline models).
 - Inspect source-video/bone alignment in Camera Preview and display saved cameras in 3D, with optional background rotation refinement for FlowHMR/ExMR.
+- Capture hands and camera-driven head motion from first-person video with ViDiHand2. Preview MANO hands, optionally fit arms with IK, and export the first-person skeleton as FBX. [ViDiHand2 guide](docs/FIRST_PERSON_ARMS.md)
 - Save projects with separate results for each AI model.
 - Reduce FlowHMR memory use with query-batched attention and optional sparse hand sampling; optional HaMeR refines fingers. See [controls and trade-offs](docs/models/FLOWHMR.md#controls) and [measured time/memory comparisons](docs/PERFORMANCE.md#flowhmr-query-batches-and-four-frame-hands-2026-11-03).
-- Track webcam or video input in real time with PEAR's experimental body/finger bone preview; tracking and poses may be unstable.
+- Reduce camera-estimation VRAM with default-on **VGGT-Ω OPT** in FlowHMR and automatic MAMMA calibration. It also works in Low Memory mode. [Measured camera VRAM](docs/PERFORMANCE.md#vggt-camera-memory-with-opt)
+- For real-time webcam or video tracking, use [RGB MoCap Live](https://github.com/toyxyz/rgbmocap_live).
 
 ## How it works
 
@@ -193,13 +211,6 @@ do not put passwords or account tokens in the agent chat.
 In Blender 5.0 or later, use the [Toyxyz Blender Retargeter](https://github.com/toyxyz/toyxyz-blender-retargeter)
 add-on to transfer exported RGB MoCap animation to another humanoid rig.
 
-**PEAR · Live (Experimental)** tracks webcam or video input in real time. Tracking
-and pose estimates may be unstable. Click **Start Live Tracking** to attempt camera
-alignment and begin the bone preview. If alignment fails, tracking continues from
-the selected camera with a warning; camera fusion and aligned foot lock are unavailable.
-Recording, offline correction and export are unavailable in this live mode.
-See the [PEAR guide](docs/models/PEAR.md) for its controls.
-
 ## Supported AI models
 
 In our subjective tests, **PromptHMR** could improve relative placement and
@@ -208,21 +219,23 @@ motion quality was lower than **ExMR**. It does not support finger tracking.
 
 | Model / original project | Body representation | Fingers | Setup and use |
 | --- | --- | --- | --- |
-| [PEAR](https://github.com/Pixel-Talk/PEAR) · experimental live preview; may be unstable | SMPL-X / FLAME | Included | [PEAR guide](docs/models/PEAR.md) |
 | [ExMR](https://github.com/twehrbein/ExMR) | SMPL-X | Included | [ExMR guide](docs/models/EXMR.md) |
 | [FlowHMR](https://github.com/flowhmr/flowhmr) | SMPL-H | Included | [FlowHMR guide](docs/models/FLOWHMR.md) |
 | [GVHMR](https://github.com/zju3dv/GVHMR) | SMPL-X | Optional HandFlow add-on | [GVHMR guide](docs/models/GVHMR.md) |
 | [MAMMA](https://mamma.is.tue.mpg.de/) · multi-view motion capture | SMPL-X | Included | [MAMMA guide](docs/MAMMA.md) |
 | [PromptHMR](https://github.com/yufu-wang/PromptHMR) | SMPL-X | Not generated | [PromptHMR guide](docs/models/PROMPTHMR.md) |
 | [GEM-X](https://github.com/NVlabs/GEM-X) · fast processing, relatively low motion quality in our tests | SOMA Native77 | Included | [GEM-X guide](docs/models/GEMX.md) |
+| [ViDiHand2](https://github.com/NTUYWANG103/ViDiHand) · first-person capture | Hands and camera-driven head, optional arms | Included | [ViDiHand2 guide](docs/FIRST_PERSON_ARMS.md) |
 
 Requires 64-bit Windows, an AMD Radeon RX 7900-series GPU (gfx1100) with a current
 Adrenalin driver, and OpenGL 4.3. See [AMD Radeon build](docs/AMD.md).
 Model files are acquired separately; some require registration and license acceptance.
 
 **Installed models and runtimes:** approximately **77.8 GB (72.5 GiB)** for the
-six offline models, including supported add-ons, Blender and FFmpeg, when the GEM-X CUDA files can be shared. Based on the measured inventory, excluding
+six full-body workflows, including supported add-ons, Blender and FFmpeg, when the GEM-X CUDA files can be shared. Based on the measured inventory, excluding
 projects, caches or retained downloads; shared files are counted once.
+ViDiHand2 reuses the installed FlowHMR runtime. Its source and checkpoints
+are outside this inventory.
 
 | Configuration | Runtime | Models | Total |
 | --- | ---: | ---: | ---: |
@@ -230,14 +243,10 @@ projects, caches or retained downloads; shared files are counted once.
 | MAMMA additional files | 6.11 GiB | 3.53 GiB | 9.65 GiB |
 | PromptHMR additional files, Fixed Camera | 6.22 GiB | 6.13 GiB | 12.34 GiB |
 | GEM-X additional files, with CUDA sharing | 2.13 GiB | 7.11 GiB | 9.24 GiB |
-| **Six offline models** | **26.81 GiB** | **45.66 GiB** | **72.46 GiB** |
-| PEAR live preview, additional | Small support overlay; shared runtime reused | ~2.84 GiB | ~2.85 GiB |
+| **Six full-body workflows** | **26.81 GiB** | **45.66 GiB** | **72.46 GiB** |
 
-Including PEAR, the estimated combined model/runtime total is about
-**75.31 GiB (80.9 GB)**, before the additional space listed below. On the AMD build, GEM-X keeps its own
-ROCm libraries; see the measured sizes in [AMD Radeon build](docs/AMD.md). GeoCalib weights
-(about **0.11 GiB**) are shared by MAMMA and PEAR and counted once; both also reuse VGGT. See the
-[PEAR camera guide](docs/models/PEAR.md#multiple-fixed-cameras-and-camera-align).
+These sizes are measured on the NVIDIA build. If GEM-X cannot share the verified CUDA DLLs, add about **2.95 GiB**.
+On the AMD build, GEM-X keeps its own ROCm libraries; see the measured sizes in [AMD Radeon build](docs/AMD.md).
 
 Optional PromptHMR moving-camera support adds approximately **18.6 MiB** of
 native modules and **1.55 GiB** of weights beyond these totals; see its model guide.

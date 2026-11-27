@@ -38,10 +38,11 @@ or working on its native preview, retarget and Blender paths.
 
 ## Optional Unreal Live Link sender
 
-The Windows source build supports **Setup_UnrealStream.cmd** with an installed
-UE 5.7+ and Visual Studio 2022 C++ tools/Windows SDK. See
-[setup and implementation](UNREAL_LIVE_LINK.md). It compiles only the app-owned
-commandlet module, verifies startup and removes compiler intermediates by default.
+On Windows, **Setup_UnrealStream.cmd --prebuilt** installs a matching sender
+ZIP into an app-local bridge project and verifies startup. With no ZIP,
+**Setup_UnrealStream.cmd** builds the app-owned commandlet module using the
+installed UE 5.6+, Visual Studio C++ tools and Windows SDK. It verifies startup
+and removes compiler intermediates by default. See [setup](UNREAL_LIVE_LINK.md).
 Use `--engine "D:/Epic Games/UE_5.7"` for a custom engine path and
 `--keep-build-cache` for repeated development builds. Epic engine binaries are
 not packaged with RGB MoCap. Keep this optional support separate from base AI
@@ -179,6 +180,48 @@ runtime registry and unpacked wheel contents. Avoid automatic line-ending rewrit
 of those files. When intentionally changing the registry, review and refresh the
 lock's registry hash; the development bootstrap rejects an unreviewed mismatch.
 
+## RGB MoCap Connect receiver ZIP
+
+Use the stock engine that matches the intended Win64 package. The packager
+supports UE 5.6.1, 5.7.4 and 5.8.4 with pinned editor BuildIds. From the app
+root, the following PowerShell commands build an editor package for UE 5.6.1
+in a new staging folder.
+
+```powershell
+$engine = 'C:\Program Files\Epic Games\UE_5.6'
+$work = Join-Path (Get-Location) 'dist\ue561-build'
+New-Item -ItemType Directory -Path $work -ErrorAction Stop | Out-Null
+Copy-Item -LiteralPath 'unreal_plugin\RGBMoCapMetaHuman' -Destination $work -Recurse
+& "$engine\Engine\Build\BatchFiles\RunUAT.bat" BuildPlugin "-Plugin=$work\RGBMoCapMetaHuman\RGBMoCapMetaHuman.uplugin" "-Package=$work\package" -HostPlatforms=Win64 -NoTargetPlatforms -NoP4 -Unattended
+if ($LASTEXITCODE -ne 0) { throw 'Unreal receiver build failed' }
+.\runtime\python.exe -I -X utf8 -B tools\package_unreal_plugin.py --build-plugin "$work\package" --engine-version 5.6.1 --output "$work\RGBMoCapConnect_UE5.6.1_Win64_v0.5.1.zip"
+```
+
+The build folder contains temporary files. Share the resulting ZIP and its
+SHA-256 sidecar. See [receiver verification](../unreal_plugin/RGBMoCapMetaHuman/VALIDATION.md)
+and load the exact extracted ZIP in a clean project before releasing it.
+
+## RGB MoCap prebuilt sender ZIP
+
+Copy `developer-build/unreal-live-link` to a new staging folder and build the
+`RGBMoCapLiveLinkEditor` target for Win64 Development with the intended engine.
+For MSVC builds, pass `-NoDebugInfo` and
+`-CompilerArguments=/d1trimfile:<absolute-staging-folder>` to UnrealBuildTool
+to keep local source paths out of the module. Package the built project:
+
+```powershell
+.\runtime\python.exe -I -X utf8 -B tools\package_unreal_sender.py --build "$work\sender-build" --engine-version 5.6.1 --output "$work\RGBMoCapSender_UE5.6.1_Win64.zip"
+```
+
+Put both inner ZIPs, their SHA-256 sidecars and a short install README in
+`RGBMoCapLiveLink_UE<version>_Win64.zip`. Publish a SHA-256 sidecar for the
+outer bundle too. Keep the inner sender ZIP intact for installation.
+The sender ZIP contains the authored DLL, its `.modules` file, a manifest and
+the app's license notice.
+Test `Setup_UnrealStream.cmd --prebuilt` in a clean app copy and run body and
+face streaming with the extracted receiver. The user's own installed editor
+hosts the sender.
+
 ## Optional SAM 3.1 tracker
 
 On Windows, `Setup_SAM31.cmd` installs a separate `runtime_sam31/` overlay
@@ -219,52 +262,36 @@ Changing the optional lock/adapters invalidates this runtime only: the UI reques
 `Setup_MAMMA.cmd`, while other models and saved results stay available. Keep
 private benchmark scripts, logs and derived models outside the source checkout.
 
-## PEAR support
+## MAMMA camera alignment support
 
-`install.cmd` and `update.cmd` prepare PEAR support with `tools/setup_pear.py`
-after committing the base shared Python/Torch runtime. The helper runs under the
-installer's existing application lock; it must not acquire that lock a second time.
-It prepares pinned
-upstream PEAR source and pure-Python support in `runtime_pear/`, rather than
-changing base dependencies. No native PyTorch3D build is used. Source URLs and
-hashes are in `installer/pear-sources.json`; explicit import adaptations are in
-`installer/pear_adapters.py`. Geometry imports use `installer/pear-assets.json`
-for exact archive/member hashes. See [PEAR](models/PEAR.md). Models, generated
-support folders, diagnostics and private regression artifacts are excluded from Git.
-The active receipt binds the support/adapters to the installed shared-runtime group.
-Matching verified support is retained without downloading or extracting it again;
-a source/base change or damaged support stages and CUDA-verifies a new generation
-before replacing the pointer. Failure preserves prior support generations. Base
-completion is independent: a post-commit PEAR failure reports a warning rather
-than leaving the base install retry marker. No weights or registered geometry
-are acquired by this step.
+After committing the base runtimes, `install.cmd` and `update.cmd` prepare
+the pinned GeoCalib/Kornia overlay from `installer/camera-alignment.json`
+using `tools/setup_camera_alignment.py`. Setup verifies imports and CUDA
+availability over the Flow runtime and records file metadata and base runtime
+identity in `.setup/camera-alignment.json`. New generations live under
+`runtime_camera_alignment/`. Upgrades may reuse the verified
+`.setup/pear-alignment.json` receipt and its overlay under `runtime_pear/`.
+Keep those files in place while that configuration is in use. Setup prepares
+a new overlay if the legacy receipt or its base runtime no longer verifies.
 
-`tools/setup_pear_alignment.py` additionally stages the pinned GeoCalib/Kornia
-support from `installer/pear-alignment.json`, over the existing Flow runtime,
-without upgrading shared packages. It verifies imports/CUDA availability and
-writes a separate `.setup/pear-alignment.json` inventory bound to the installed
-shared/Flow group IDs and runtime directory creation stamps. A replaced or changed
-base requires support revalidation. VGGT/GeoCalib model
-weights are obtained in Model Manager. This support enables camera alignment;
-if it is unavailable, PEAR can still track the selected camera with a warning,
-provided its base support and model files are ready.
-
-MAMMA automatic cameras reuse this overlay through the `flow_mamma_gravity`
-child worker. Its numeric gravity result is passed back to MAMMA before 3D
-fitting; cp310 GeoCalib/Kornia packages must not enter MAMMA's Python 3.11
-environment. Missing or unreliable gravity is an actionable failure for MAMMA
-automatic cameras. Manual camera data bypasses this support and both camera
-checkpoints. A separate GeoCalib package installation into MAMMA is not needed.
+MAMMA automatic cameras use the `flow_mamma_gravity` worker before fitting.
+Keep these CPython 3.10 packages outside MAMMA's Python 3.11 runtime. Obtain
+VGGT and GeoCalib in Model Manager. Manual camera data bypasses this support
+and both camera checkpoints.
 
 ## Base update and recovery
+
+Keep Windows development checkouts in short, writable paths. A nested path
+under `.setup\staging` can hit the legacy Windows path limit during setup or
+cleanup. See [Windows path length troubleshooting](USER_GUIDE.md#windows-path-length-during-installation)
+for short-path recovery and the Windows long-path setting.
 
 Keep the existing bootstrap, pinned separate profiles and promotion journal.
 `tools/git_managed_install.py` freezes source dependency/installer inputs, recovers
 an interrupted promotion, verifies/stages the base, rechecks the frozen inputs,
 then commits receipts and finishes journal cleanup. Only then clear the global
-pending marker. PEAR and camera alignment are independently attempted through
-`tools/optional_support.py`; `.setup/git-components.json` records their readiness
-and errors. A support warning is not a successful capability verification.
+pending marker. `tools/optional_support.py` prepares camera alignment next.
+`.setup/git-components.json` records its readiness and errors. A support warning is not a successful capability verification.
 Cancellation must propagate; mandatory base errors remain fatal.
 If a live runtime is reused, discard its leftover installer staging directory
 before installing dependents, and never promote that stale directory. Otherwise

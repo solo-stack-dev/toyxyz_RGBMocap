@@ -8,26 +8,97 @@ remains **None**. Blender streaming keeps its existing port and add-on.
 For file-based animation on stock Manny or Quinn, see
 [UE5 Mannequin FBX](USER_GUIDE.md#ue5-mannequin-fbx).
 
+## Prebuilt downloads
+
+Each Windows 64-bit bundle contains the RGB MoCap Connect 0.5.1 receiver,
+the RGB MoCap sender, install instructions and checksums. Match the exact
+Epic Games Launcher engine build.
+
+| Unreal Engine | BuildId | Download |
+| --- | ---: | --- |
+| 5.6.1 | `43139311` | [Bundle](https://github.com/toyxyz/toyxyz_RGBMocap/releases/download/unreal-live-link-win64-v0.5.1/RGBMoCapLiveLink_UE5.6.1_Win64.zip) · [SHA-256](https://github.com/toyxyz/toyxyz_RGBMocap/releases/download/unreal-live-link-win64-v0.5.1/RGBMoCapLiveLink_UE5.6.1_Win64.zip.sha256) |
+| 5.7.4 | `47537391` | [Bundle](https://github.com/toyxyz/toyxyz_RGBMocap/releases/download/unreal-live-link-win64-v0.5.1/RGBMoCapLiveLink_UE5.7.4_Win64.zip) · [SHA-256](https://github.com/toyxyz/toyxyz_RGBMocap/releases/download/unreal-live-link-win64-v0.5.1/RGBMoCapLiveLink_UE5.7.4_Win64.zip.sha256) |
+| 5.8.4 | `55116800` | [Bundle](https://github.com/toyxyz/toyxyz_RGBMocap/releases/download/unreal-live-link-win64-v0.5.1/RGBMoCapLiveLink_UE5.8.4_Win64.zip) · [SHA-256](https://github.com/toyxyz/toyxyz_RGBMocap/releases/download/unreal-live-link-win64-v0.5.1/RGBMoCapLiveLink_UE5.8.4_Win64.zip.sha256) |
+
+These packages use your installed Unreal Editor. The prebuilt route runs
+without a local C++ build. For a different Unreal build, use
+[source setup](#build-the-sender-locally).
+
 ## Recommended MetaHuman connection
 
-Use [MetaHuman Connect 0.4.0](../unreal_plugin/RGBMoCapMetaHuman/README.md)
-for the direct source-to-target panel. Download its ready-to-install ZIP, close
-Unreal and place the extracted RGBMoCapMetaHuman folder in your project's
-Plugins folder. Then complete sender setup below, reopen Unreal and use
-**Tools > RGB MoCap Connect**. Select a source row, select one MetaHuman actor
-and click Connect selected actor. Each row displays its targets and Face switch.
+Use [RGB MoCap Connect](../unreal_plugin/RGBMoCapMetaHuman/README.md)
+for the direct source-to-target panel. Use the receiver ZIP from the
+[matching bundle](#prebuilt-downloads), or
+[build the receiver](../unreal_plugin/RGBMoCapMetaHuman/README.md#build-and-verification).
+Close Unreal and place the extracted `RGBMoCapMetaHuman` folder in your
+project's `Plugins` folder. Replace the entire existing plugin folder when upgrading. Then complete sender setup below, reopen Unreal and use
+**Tools > RGB MoCap Connect**. Set **Target type** to **MetaHuman** in 0.5.0
+or later, select a source row and one MetaHuman actor, then click **Connect
+selected actor**. Each row displays its targets and Face switch.
 The later reference-FBX/IK instructions describe the optional manual workflow.
 The old sample project is no longer distributed.
 
+## Connect a UE5 Manny or Quinn mannequin
+
+1. Install an RGB MoCap Connect **0.5.0 or newer** build matching your Unreal
+   version. Set up the app sender as described below.
+2. Place a UE5 Manny or Quinn Skeletal Mesh Actor or Character Blueprint in
+   your level. Its mannequin mesh must use **Use Animation Blueprint** mode
+   and positive uniform scale. A standalone mesh can leave **Anim Class** empty.
+3. In **Tools > RGB MoCap Connect**, set **Target type** to **SK Mannequin
+   (Manny/Quinn)**. Select a live person row and the actor, then click
+   **Connect selected actor**.
+4. Repeat for other actors. **Connected targets** shows each actor and its type.
+   Changing **Target type** sets the type for the next connection. **Disconnect
+   source** restores the original animation for the actors on that row.
+
+The plugin reads the selected mesh's rest pose and bone lengths. RGB MoCap
+Connect 0.5.1 transfers clavicle movement relative to the source chest. When
+the target's rest arms hang lower than the source's, it can lift the clavicle
+reference to account for the A-pose difference. The reference is computed
+from both rigs once. The plugin drives body, fingers and the mannequin's
+hand and foot IK guides directly. **Ground
+Contact** uses an estimated flat floor in component space. The mannequin
+receives body motion only. On a shared source row, **Face** applies to the
+connected MetaHumans. The receive-side setting does not change which Live Link
+subjects the app publishes.
+
 ## Prepare once
 
+### Install a prebuilt sender
+
+Use the current RGB MoCap `main` checkout and complete the normal
+`install.cmd` setup. For an existing installation, close the app and run
+`update.cmd` first. Extract the matching 0.5.1 outer bundle and
+keep the inner sender ZIP intact. Open PowerShell in the RGB MoCap app folder
+and run the following, adjusting the path for your extracted sender ZIP.
+
+```powershell
+.\Setup_UnrealStream.cmd --prebuilt "C:\Downloads\RGBMoCapSender_UE5.8.4_Win64.zip"
+```
+
+Setup finds the exact installed engine, checks the package against the app
+source and starts the sender to verify the connection. The prebuilt route uses
+the installed Unreal editor without a Visual Studio or Windows SDK build.
+If the engine is installed outside the default Epic Games folder, add
+`--engine` with the installation root. Extract the separate RGB MoCap Connect
+receiver ZIP into the receiving project's `Plugins` folder.
+If setup reports an engine mismatch, check the engine patch and the
+`BuildId` in `Engine/Binaries/Win64/UnrealEditor.modules`. If it reports a
+sender source mismatch after an app update, use a sender ZIP for the updated
+source, or [build the sender locally](#build-the-sender-locally).
+
+### Build the sender locally
+
 1. Complete the normal RGB MoCap `install.cmd` setup first; this creates
-   `runtime\python.exe`. Install Unreal Engine **5.7 or later** and, in Visual
+   `runtime\python.exe`. Install Unreal Engine **5.6 or later** and, in Visual
    Studio Installer, add Visual Studio 2022 **Desktop development with C++**,
    including the MSVC C++ toolchain and a Windows SDK. An Unreal installation
    alone does not establish that these compiler components are installed.
-   The tested engine and prebuilt receiver are **5.7.4**; later versions are not
-   independently verified and other engine builds may need a receiver rebuild.
+   The sender and receiver have been built on stock UE **5.6.1**, **5.7.4**
+   and **5.8.4**. Use a receiver ZIP built for your engine's exact BuildId
+   or build the receiver source with your project's engine. See the plugin's
+   [Build and verification](../unreal_plugin/RGBMoCapMetaHuman/README.md#build-and-verification).
 2. Close RGB MoCap. In File Explorer, open its app folder containing
    `RGBMoCap.cmd`, `install.cmd` and `Setup_UnrealStream.cmd`, then double-click
    **Setup_UnrealStream.cmd**. Keep the command window open until setup finishes.
@@ -42,7 +113,7 @@ The old sample project is no longer distributed.
    by the receiving project:
 
    ```powershell
-   .\Setup_UnrealStream.cmd --engine "D:\Epic Games\UE_5.7"
+   .\Setup_UnrealStream.cmd --engine "C:\Program Files\Epic Games\UE_5.6"
    ```
 
    Pass the Unreal installation root containing the `Engine` folder, not an
@@ -53,9 +124,10 @@ The old sample project is no longer distributed.
    starts it to verify the app/provider handshake, and records a source/module/
    engine receipt under `runtime_unreal_stream`. It downloads no models or
    Unreal binaries. The installed Unreal Engine must remain available.
-   Temporary compiler intermediates are removed after success; developers can
-   retain them with `--keep-build-cache`.
-4. Successful setup ends with **Live Link support built. In Stream choose
+   Each engine build has a separate sender build folder. The last successful
+   setup selects the active sender. Temporary compiler intermediates are removed
+   after success; developers can retain them with `--keep-build-cache`.
+4. Successful setup ends with **Live Link support is ready. In Stream choose
    Unreal Live Link, then check people.** Reopen RGB MoCap and choose
    **Stream > Target > Unreal Live Link**. This setup builds the app sender;
    installing the MetaHuman Connect ZIP in the receiving project is separate.
@@ -63,6 +135,8 @@ The old sample project is no longer distributed.
    press-any-key prompt as success. Read the preceding error: run `install.cmd`
    if the Python runtime is missing, select `--engine` if discovery failed, or
    repair the Visual Studio C++ workload/Windows SDK if compilation failed.
+   If UnrealBuildTool reports action paths over 260 characters, use a shorter
+   app folder such as `C:\RGBMoCap`, or use the matching prebuilt bundle.
    Retry after correcting the cause. Inspect/redact logs before sharing them;
    preserve projects, models and existing setup receipts.
 6. If the provider source or Unreal installation changes, rerun setup. A failed
@@ -75,8 +149,8 @@ Setup_UnrealStream.cmd after a source change. The local bridge build is frozen
 against source edits and verified before its receipt is accepted.
 
 This support is optional and separate from the inference runtimes.
-`install.cmd` and `update.cmd` do not compile it. Epic's terms apply to the
-separately installed Unreal Engine; RGB MoCap distributes its own bridge source.
+`install.cmd` and `update.cmd` leave it to `Setup_UnrealStream.cmd`. Epic's
+terms apply to the separately installed Unreal Engine.
 
 ## Send motion
 
@@ -89,12 +163,14 @@ separately installed Unreal Engine; RGB MoCap distributes its own bridge source.
 4. Choose **Add Source > Message Bus Source > RGB MoCap**.
    The app's status changes from starting/waiting to connected only after the
    provider reports a real Live Link connection.
-5. Play, pause or scrub the RGB MoCap timeline. Pausing holds the current pose
-   while continuing the Live Link heartbeat. An unchecked person, or a person
-   without motion at the current frame, has its subjects removed; returning to
-   valid motion declares them again.
+5. Play, pause or scrub the RGB MoCap timeline. For a single pass, turn off
+   **Loop** next to the playback buttons. Playback stops at the last frame of
+   the trimmed clip and Live Link keeps sending the pose for each checked
+   person with motion at that frame. Pausing also holds the current pose.
+   Unchecking a person or moving to a frame without their motion removes
+   their subjects. Returning to valid motion declares them again.
 
-**None**, switching to Blender, entering PEAR or closing the app stops the owned
+**None**, switching to Blender or closing the app stops the owned
 provider process. **Retry connection** restarts it after a startup/connection
 error. After restarting the provider, wait for it to start, then recreate the Message
 Bus Source if Unreal does not reconnect. Logs are under `cache/unreal_stream`; check the app Console
@@ -134,6 +210,11 @@ project handles its own target character and retarget settings.
 4. The default filename includes the person Subject and the short rig ID.
    Keep one reference per different rig/rest. Different people, shapes, models
    or takes can have different references. Export again if the rig changes.
+
+The reference rig uses the neutral mesh's sole height. On SMPL takes corrected
+with Flat Ground and Auto Floor Height, the stream places the estimated
+motion floor at world zero with a single vertical offset. Use **Prepare Preview**
+to refresh reference rigs built by an older version.
 
 SMPL-based prepared streams use 52 bones. GEM-X preserves SOMA Native77,
 including its original terminal joints; the exporter adds no extra end bones.
@@ -243,7 +324,7 @@ only the latest snapshot. A bounded, token-authenticated localhost TCP channel
 feeds an app-owned Unreal commandlet; the official `ILiveLinkProvider`
 publishes through the stock Message Bus protocol. The optional MetaHuman Connect plugin provides direct targets; the stock manual workflow also remains available.
 Limits are 128 people, 256 bones per person and 4 MiB per local snapshot.
-Only people with a prepared stream rig are listed; PEAR is excluded.
+Only people with a prepared stream rig are listed.
 
 On the development Windows PC with UE 5.7.4, a warm provider start took **2.77 s**,
 provider peak working RAM was **859 MiB**, and steady CPU averaged **0.77% of one
@@ -266,9 +347,10 @@ source time, playback and seeking. Run Track Face first; selecting a stream targ
 does not run face inference. The capture checkbox controls new capture, so an
 existing valid face archive can still stream when that checkbox is off.
 
-In the **RGB MoCap MetaHuman Connect 0.4.0** plugin, open **Tools > RGB MoCap
-Connect**, select a source and target actor, and enable **Face** on that source
-row. The checkbox is off by default and applies to the actors bound to that row.
+In **RGB MoCap Connect**, open **Tools > RGB MoCap
+Connect**, select a source and MetaHuman actor, and enable **Face** on that
+source row. The checkbox is off by default and applies to the MetaHumans bound
+to that row.
 Each person can use a different MetaHuman and Face setting. `_Face` Subjects do
 not appear as extra people in this panel. This plugin is distributed as the separate ZIP linked above.
 
@@ -304,8 +386,9 @@ its followers. Reapply the connection's owned preview tick settings after face
 initialization/restoration; retain the original recovery baseline. Validate
 actual body transforms across seeks and continuous Face-enabled playback,
 plus facial deformation, rather than relying on Streaming status alone.
-Update both the app sender and receiver for release 0.4.0 and rerun
-Setup_UnrealStream.cmd. Close Unreal before replacing the project plugin folder.
+Receiver 0.5.0 uses the same sender protocol as 0.4.0. If upgrading from
+an older sender, update RGB MoCap and rerun `Setup_UnrealStream.cmd`.
+Close Unreal before replacing the project plugin folder.
 
 
 ### Smoothed face playback
