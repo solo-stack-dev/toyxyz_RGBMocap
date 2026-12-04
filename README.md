@@ -11,6 +11,11 @@ export motion with AI processing running locally.
 > has been verified. For an NVIDIA GPU, use the original
 > [toyxyz/toyxyz_RGBMocap](https://github.com/toyxyz/toyxyz_RGBMocap).
 
+[Object tracking and object FBX export](docs/USER_GUIDE.md#object-tracking)
+are experimental. Tracking accuracy is limited, results can be unstable,
+and these features may be removed in a future release.
+The tracker struggles with objects that appear small or move quickly in the video.
+
 ## Sample videos
 
 ### Motion capture
@@ -18,6 +23,12 @@ export motion with AI processing running locally.
 https://github.com/user-attachments/assets/b948dd8c-43b9-493a-9d7f-2fae0317695e
 
 [Download original sample](docs/samples/motion-capture.mp4)
+
+### ViDiHand2 first-person motion capture
+
+https://github.com/user-attachments/assets/df3928a9-fed5-4a81-9100-e1e31747a1a5
+
+[Download original sample](docs/samples/vidihand2-first-person.mp4)
 
 ### Character retargeting
 
@@ -44,17 +55,19 @@ https://github.com/user-attachments/assets/3353f5ca-6393-40af-822f-210a77f51003
 ## Install and run
 
 The steps below cover Windows. For the experimental x86-64 Linux AppImage and
-source installation, see the [Linux guide](https://github.com/toyxyz/toyxyz_RGBMocap/blob/linux_support/docs/LINUX.md#test-the-appimage-on-linux-mint).
-The AppImage was tested on WSL 2. Native Linux Mint testing is welcome.
+source installation, follow the [Linux support branch guide](https://github.com/toyxyz/toyxyz_RGBMocap/blob/linux_support/docs/LINUX.md).
+The AppImage was tested on WSL 2. For experimental Apple Silicon setup and
+its supported workflows, follow the [macOS support branch guide](https://github.com/toyxyz/toyxyz_RGBMocap/blob/macos_support/docs/MACOS.md).
 
 > [!IMPORTANT]
 > On Windows 11, Smart App Control in **On** mode may block the unsigned private
 > Python runtime used by RGB MoCap. This can stop installation or launch.
 > See [Smart App Control troubleshooting](docs/USER_GUIDE.md#smart-app-control-on-windows-11).
 
-1. Install [Git for Windows](https://git-scm.com/download/win). Use a short, writable
-   installation path such as `C:\RGBMoCap`. Open **Command Prompt** to clone
-   the repository. Adjust the path if you need a different folder.
+1. Install [Git for Windows](https://git-scm.com/download/win). Choose the setup
+   option that makes Git available to Command Prompt and third-party programs.
+   Open a new **Command Prompt** and confirm `git --version` works. Clone into
+   a short, writable folder such as `C:\RGBMoCap`.
 
    ```cmd
    git clone -b amd-rocm https://github.com/solo-stack-dev/toyxyz_RGBMocap.git C:\RGBMoCap
@@ -101,8 +114,10 @@ you use them, after the base installation:
 | --- | --- | --- |
 | MAMMA | `Setup_MAMMA.cmd` | [MAMMA guide](docs/MAMMA.md) |
 | PromptHMR | `Setup_PromptHMR.cmd` | [PromptHMR guide](docs/models/PROMPTHMR.md) |
+| FastCam for PromptHMR (optional) | `Setup_FastCam.cmd` or the option in PromptHMR setup | [FastCam setup and sample](docs/models/PROMPTHMR.md#optional-fastcam-world-correction) |
 | GEM-X | `Setup_GEMX.cmd` | [GEM-X guide](docs/models/GEMX.md) |
-| ViDiHand2 (experimental) | `Setup_ViDiHand2.cmd` (source only, reuses FlowHMR) | [ViDiHand2 setup and workflow](docs/FIRST_PERSON_ARMS.md#local-runtime-setup) |
+| MoSE3 object tracking (experimental) | `Setup_MoSE3.cmd` (source only, reuses ExMR) | [Object Tracking setup](docs/USER_GUIDE.md#object-tracking) |
+| ViDiHand2 (experimental) | `Setup_ViDiHand2.cmd` (requires Git, reuses FlowHMR) | [ViDiHand2 setup and troubleshooting](docs/FIRST_PERSON_ARMS.md#local-runtime-setup) |
 
 MAMMA and PromptHMR require **Visual Studio 2022 or newer** with **Desktop development
 with C++** and a Windows SDK for local native builds. No CUDA Toolkit is needed: setup
@@ -168,12 +183,13 @@ For scripted reconstruction, export and streaming, see the [command-line guide](
 
 ## Features
 
+- Choose [Motion FPS](docs/USER_GUIDE.md#motion-fps) to use 30 fps by default or preserve source timing in ExMR, FlowHMR and PromptHMR.
 - Optionally use RIFE frame interpolation for videos below 30 fps before offline
   reconstruction. The standard converter is the default. [RIFE setup and usage](docs/USER_GUIDE.md#rife-frame-interpolation)
 
 - Manage model files across workflows in one window. See which workflows share each file, filter to dedicated models, and remove installed files after reviewing the affected workflows. [Model Manager guide](docs/USER_GUIDE.md#prepare-models)
 - Reconstruct one or several people and preview the body mesh and animation bones.
-- Reduce sliding with foot/palm contact correction and editable contact timings.
+- Edit foot, hand and body contact timing in the timeline. Body Contact adds 12 regions for flat-ground support and rolls. See the [Body Contact guide](docs/USER_GUIDE.md#body-contact).
 - Retarget motion to Mixamo FBX, VRM and PMX humanoid characters.
 - Export source animation as FBX or BVH (Generic/Blender or 3ds Max Biped), with FBX A/T reference poses, an optional leading reference frame, per-person origin placement and symmetrical rest pose; export characters as FBX with or without meshes,
   or PMX character motion as VMD for MMD.
@@ -181,9 +197,10 @@ For scripted reconstruction, export and streaming, see the [command-line guide](
 - Export animation for the stock UE5 Manny or Quinn skeleton. Include the bundled skinned mesh when the Unreal project has no mannequin assets. [UE5 mannequin FBX guide](docs/USER_GUIDE.md#ue5-mannequin-fbx)
 - Export the current take, all takes for checked people, or individual takes. The export dialog shows what to do for each unavailable take. [Export guide](docs/USER_GUIDE.md#fbx-and-blender)
 - Stream selected people's bones to Blender during playback or scrubbing, then bake their full recorded motion into Blender Actions. [Download the Blender add-on ZIP](blender_addon/rgbmocap_bone_stream.zip?raw=1) · [Installation and controls](docs/USER_GUIDE.md#stream-bones-to-blender)
-- Stream motion to UE5 Manny and Quinn or to MetaHuman actors through Unreal Live Link. RGB MoCap Connect 0.5.1 adds rest-pose clavicle compensation. MetaHumans also support tracked expressions. [Prebuilt Windows bundles and installation](docs/UNREAL_LIVE_LINK.md#prebuilt-downloads) · [Controls and manual retargeting](docs/UNREAL_LIVE_LINK.md)
+- Stream motion to UE5 Manny, Quinn or MetaHuman through Unreal Live Link. RGB MoCap Connect can bake a paused take straight to an Unreal Animation Sequence and save a synchronized expression sequence for a Face-enabled MetaHuman. [Prebuilt Windows bundles](docs/UNREAL_LIVE_LINK.md#prebuilt-downloads) · [Bake and Sequencer setup](docs/UNREAL_LIVE_LINK.md#bake-a-connected-take)
 - Preview and correct GEM-X's native SOMA motion, retarget to humanoid characters, and export the Native77 skeleton as FBX or BVH. The Blender bundle includes the evaluated surface and input video.
 - Save side-by-side input video and the current 3D viewport as MP4 with **File > Export Preview...** (offline models).
+- **Pixelate / Hide video** applies only to the on-screen preview and source thumbnails. Tracking and 3D reconstruction use unobscured video frames. [Preview controls](docs/USER_GUIDE.md#people-preview-and-navigation)
 - Inspect source-video/bone alignment in Camera Preview and display saved cameras in 3D, with optional background rotation refinement for FlowHMR/ExMR.
 - Capture hands and camera-driven head motion from first-person video with ViDiHand2. Preview MANO hands, optionally fit arms with IK, and export the first-person skeleton as FBX. [ViDiHand2 guide](docs/FIRST_PERSON_ARMS.md)
 - Save projects with separate results for each AI model.
@@ -196,6 +213,8 @@ For scripted reconstruction, export and streaming, see the [command-line guide](
 1. Select an AI model and prepare its files in **Model Manager**, then use
    **File > Open Video**. For MAMMA, select it before opening synchronized camera
    videos; thumbnails switch the preview and one timeline trim applies to all views.
+   Press `[` or `]` at the playhead to set the trim start or inclusive end.
+   `Alt+[` and `Alt+]` reset each edge. [Timeline trimming](docs/USER_GUIDE.md#trim-the-clip-from-the-timeline)
 2. For ExMR, FlowHMR or GVHMR, optionally use **Find person** to select people.
    Choose **Default** or use [SAM 3.1](docs/models/SAM31.md#track-people) for
    text prompts and click selection.

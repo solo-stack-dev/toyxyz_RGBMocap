@@ -19,6 +19,7 @@ C++/CUDA native-build prerequisites. Key assets are:
 | SAM 3D Body model, configuration and MHR | `flowhmr/sam/model.ckpt`, `flowhmr/sam/model_config.yaml`, `flowhmr/sam/assets/mhr_model.pt` |
 | AMASS SMPL-H neutral body, 16 shape components | `body_models/smplh/neutral/model.npz` |
 | VGGT-Omega 512, for camera estimation | `flowhmr/vggt_omega_1b_512.pt` |
+| Optional MoSE3 object tracking checkpoint and configuration | `mose3/model.safetensors`, `mose3/config.json` |
 
 Model Manager also lists shared tracking dependencies. On the MANO/SMPL-H
 provider's site, follow the manager's instructions for the **Extended SMPL+H**
@@ -32,6 +33,14 @@ Downloading the FlowHMR checkpoint also fetches the official 25-byte
 Existing installations can obtain it using its separate Model Manager row.
 It identifies the checkpoint for Hugging Face download accounting; it does not
 replace `config.yml`, change inference settings or invalidate existing motion.
+
+For **Track Object**, run `Setup_MoSE3.cmd` to install the source for the
+existing ExMR runtime, then download the files from the optional FlowHMR
+Model Manager rows. See [Object Tracking](../USER_GUIDE.md#object-tracking)
+for the SAM 3.1 prerequisite and setup steps.
+**Track Object and its FBX export are experimental and may be removed in a
+future release.** Tracking accuracy is limited, and results can be unstable.
+Objects that appear small or move quickly in the video are particularly difficult to track.
 
 ## Controls
 
@@ -55,6 +64,18 @@ slightly. It needs no additional Python packages.
 It works in both Automatic and Low Memory. Low Memory adds CPU block offload
 while keeping the chosen VGGT inference mode.
 [Camera-stage VRAM with OPT on and off](../PERFORMANCE.md#vggt-camera-memory-with-opt)
+
+Moving-camera SAM features and scene placement share one calibration built from
+the median of valid VGGT-Omega intrinsics at the original video resolution. The
+motion model uses relative camera rotations. The viewport and Blender camera
+can show an estimated translation path, whose monocular scale is approximate.
+Static Camera keeps the focal estimate from the image dimensions.
+
+After reconstruction, **Adjust Camera** below **Camera / Sampling** moves and
+rotates the saved camera and all reconstructed people together against the world
+grid. Use it to fix a consistent tilt or height error in a take or a **Find
+person** scene. **Apply** updates previews and exports from the saved motion.
+See [camera adjustment controls](../USER_GUIDE.md#adjust-the-camera-and-motion-together).
 
 These options apply on **Reconstruct 3D**. Fast SAM is an extraction option,
 not MAMMA's SAM 2.1 masks, PromptHMR's SAM2 tiny tracker or the standalone
@@ -159,9 +180,12 @@ used another 2.13 GiB of allocated VRAM. These are one-PC observations.
 5. Use **File > Export...** (FBX, BVH or Blender) for the displayed applied motion, or
    [retarget an imported character](../USER_GUIDE.md#character-retargeting).
 
-The working clip is 30 fps; the source video is preserved. The app supports up
-to **5,000 frames per take** (about 166.7 seconds at 30 fps), but available memory
-may require a shorter take. Results are kept under the project's `flowhmr/`
+The working clip defaults to 30 fps. [Original FPS](../USER_GUIDE.md#motion-fps)
+uses constant source rates up to 120 fps. **Every Frame** estimates the camera
+at every working frame. **Auto** may estimate fewer frames and interpolate.
+The app supports up to **5,000 frames per take** (about 166.7 seconds at 30 fps
+or 41.7 seconds at 120 fps). Available memory may require a shorter take.
+Results are kept under the project's `flowhmr/`
 folder. **Save Project As** copies saved work; switching models keeps their
 results separate.
 
@@ -281,5 +305,7 @@ gizmos. It runs when a camera display is needed and does not rerun motion infere
 or modify original tracking files, camera centers, motion/contact results or
 FBX/BVH animation. Off restores the original saved camera path. Workspace view
 settings preserve the checkbox; verified session results can be reused. No extra
-runtime/models are needed. Progress, accepted counts and time are reported in the
-app/Console/CMD. See [the camera preview guide](../USER_GUIDE.md#saved-cameras-and-camera-preview).
+runtime/models are needed. For portable Blender export, the export dialog's
+**Refine Camera Rotation** option includes this orientation when **Export
+saved camera tracking** is enabled. Progress, accepted counts and time are
+reported in the app Console and CMD window. See [the camera preview guide](../USER_GUIDE.md#saved-cameras-and-camera-preview).

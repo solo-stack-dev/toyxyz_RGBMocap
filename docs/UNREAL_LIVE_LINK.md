@@ -10,19 +10,24 @@ For file-based animation on stock Manny or Quinn, see
 
 ## Prebuilt downloads
 
-Each Windows 64-bit bundle contains the RGB MoCap Connect 0.5.1 receiver,
+Each Windows 64-bit bundle contains the RGB MoCap Connect 0.6.1 receiver,
 the RGB MoCap sender, install instructions and checksums. Match the exact
 Epic Games Launcher engine build.
 
 | Unreal Engine | BuildId | Download |
 | --- | ---: | --- |
-| 5.6.1 | `43139311` | [Bundle](https://github.com/toyxyz/toyxyz_RGBMocap/releases/download/unreal-live-link-win64-v0.5.1/RGBMoCapLiveLink_UE5.6.1_Win64.zip) · [SHA-256](https://github.com/toyxyz/toyxyz_RGBMocap/releases/download/unreal-live-link-win64-v0.5.1/RGBMoCapLiveLink_UE5.6.1_Win64.zip.sha256) |
-| 5.7.4 | `47537391` | [Bundle](https://github.com/toyxyz/toyxyz_RGBMocap/releases/download/unreal-live-link-win64-v0.5.1/RGBMoCapLiveLink_UE5.7.4_Win64.zip) · [SHA-256](https://github.com/toyxyz/toyxyz_RGBMocap/releases/download/unreal-live-link-win64-v0.5.1/RGBMoCapLiveLink_UE5.7.4_Win64.zip.sha256) |
-| 5.8.4 | `55116800` | [Bundle](https://github.com/toyxyz/toyxyz_RGBMocap/releases/download/unreal-live-link-win64-v0.5.1/RGBMoCapLiveLink_UE5.8.4_Win64.zip) · [SHA-256](https://github.com/toyxyz/toyxyz_RGBMocap/releases/download/unreal-live-link-win64-v0.5.1/RGBMoCapLiveLink_UE5.8.4_Win64.zip.sha256) |
+| 5.6.1 | `43139311` | [Bundle](https://github.com/toyxyz/toyxyz_RGBMocap/releases/download/unreal-live-link-win64-v0.6.1/RGBMoCapLiveLink_UE5.6.1_Win64.zip) · [SHA-256](https://github.com/toyxyz/toyxyz_RGBMocap/releases/download/unreal-live-link-win64-v0.6.1/RGBMoCapLiveLink_UE5.6.1_Win64.zip.sha256) |
+| 5.7.4 | `47537391` | [Bundle](https://github.com/toyxyz/toyxyz_RGBMocap/releases/download/unreal-live-link-win64-v0.6.1/RGBMoCapLiveLink_UE5.7.4_Win64.zip) · [SHA-256](https://github.com/toyxyz/toyxyz_RGBMocap/releases/download/unreal-live-link-win64-v0.6.1/RGBMoCapLiveLink_UE5.7.4_Win64.zip.sha256) |
+| 5.8.4 | `55116800` | [Bundle](https://github.com/toyxyz/toyxyz_RGBMocap/releases/download/unreal-live-link-win64-v0.6.1/RGBMoCapLiveLink_UE5.8.4_Win64.zip) · [SHA-256](https://github.com/toyxyz/toyxyz_RGBMocap/releases/download/unreal-live-link-win64-v0.6.1/RGBMoCapLiveLink_UE5.8.4_Win64.zip.sha256) |
 
 These packages use your installed Unreal Editor. The prebuilt route runs
 without a local C++ build. For a different Unreal build, use
 [source setup](#build-the-sender-locally).
+
+The 0.6.1 prebuilt senders support 30 fps live preview. To stream an
+[Original FPS](USER_GUIDE.md#motion-fps) take above 30 fps, build the current
+sender through [source setup](#build-the-sender-locally). Live playback uses the
+latest available pose when the sender or receiver cannot keep pace.
 
 ## Recommended MetaHuman connection
 
@@ -35,6 +40,14 @@ project's `Plugins` folder. Replace the entire existing plugin folder when upgra
 **Tools > RGB MoCap Connect**. Set **Target type** to **MetaHuman** in 0.5.0
 or later, select a source row and one MetaHuman actor, then click **Connect
 selected actor**. Each row displays its targets and Face switch.
+
+![RGB MoCap Connect with a live source, a connected MetaHuman, the Face checkbox, and the Bake button](images/unreal-live-link-connect-ui.png)
+
+*A connected MetaHuman in RGB MoCap Connect. The **Stream** column shows
+**Live**, **Connected targets** identifies the receiving actor, and **Bake...**
+saves the active take. **Face** applies tracked expressions to the MetaHuman.
+The example shows **No tracked face at this time** while the body stream is live.*
+
 The later reference-FBX/IK instructions describe the optional manual workflow.
 The old sample project is no longer distributed.
 
@@ -52,16 +65,57 @@ The old sample project is no longer distributed.
    Changing **Target type** sets the type for the next connection. **Disconnect
    source** restores the original animation for the actors on that row.
 
-The plugin reads the selected mesh's rest pose and bone lengths. RGB MoCap
-Connect 0.5.1 transfers clavicle movement relative to the source chest. When
-the target's rest arms hang lower than the source's, it can lift the clavicle
-reference to account for the A-pose difference. The reference is computed
-from both rigs once. The plugin drives body, fingers and the mannequin's
+The plugin reads the selected mesh's rest pose and bone lengths. Receiver
+version 0.5.2 aligns the SMPL clavicle reference for a clear A-pose using
+the two rigs' rest geometry, then transfers the source's chest-relative
+motion. Native77 follows the tracked shoulder segment direction for
+either rest pose. The plugin drives body, fingers and the mannequin's
 hand and foot IK guides directly. **Ground
 Contact** uses an estimated flat floor in component space. The mannequin
 receives body motion only. On a shared source row, **Face** applies to the
 connected MetaHumans. The receive-side setting does not change which Live Link
 subjects the app publishes.
+
+## Bake a connected take
+
+RGB MoCap Connect 0.6.1 and the matching sender can save a connected body
+take directly to an Unreal Animation Sequence. Keep RGB MoCap streaming
+the person on the same PC. The source can stay paused.
+
+1. In **RGB MoCap Connect**, select the source row with a connected MetaHuman
+   or SK Mannequin. If the row has several targets, select one of those actors
+   in the level.
+2. Click **Bake...**. Choose a Content Browser folder under **Game**, enter an
+   unused animation name, and save.
+3. Open the Animation Sequence selected by the Content Browser when the bake
+   finishes. It uses the connected skeletal mesh's Skeleton asset and the
+   connection's current ground contact and floor settings.
+
+Bake uses the active prepared take at the time of the request. If the person
+has multiple takes, place the playhead on the take you want to save. It writes
+body and finger animation. Keep the connection open until the asset is saved.
+Bake preserves the prepared sample count and fractional source rate, including
+when live playback displays fewer poses.
+
+Enable **Face** on the connected MetaHuman to
+include previously saved **Track Face** data. The bake also saves
+`<AnimationName>_Face` in the chosen folder, using the target's Face
+Skeleton and the same mapped expression curves as Live Link. Both assets
+have the same start, duration and frame rate. In Sequencer, put them on the
+MetaHuman's **Body** and **Face** animation tracks with the same start time.
+Keep the MetaHuman Face post-process blueprint enabled for RigLogic and
+disconnect the live preview when playing the saved animation.
+
+If the body plays but the expression stays neutral, right-click the
+`_Face` animation section and enable **Properties > Animation > Playback >
+Force Custom Mode**. On UE 5.8.4 this lets Sequencer feed the expression curves
+directly to the Face component instead of playing the clip through the default
+slot of its active Animation Blueprint. Set this on the Face section only and
+save the Level Sequence.
+
+With Face off or on Manny/Quinn, the bake writes the body asset. If Face is
+enabled but its mesh, mapping or saved samples are unavailable, the body
+still saves and the connection panel reports why the face was skipped.
 
 ## Prepare once
 
@@ -69,7 +123,7 @@ subjects the app publishes.
 
 Use the current RGB MoCap `main` checkout and complete the normal
 `install.cmd` setup. For an existing installation, close the app and run
-`update.cmd` first. Extract the matching 0.5.1 outer bundle and
+`update.cmd` first. Extract the matching 0.6.1 outer bundle and
 keep the inner sender ZIP intact. Open PowerShell in the RGB MoCap app folder
 and run the following, adjusting the path for your extracted sender ZIP.
 
@@ -156,7 +210,10 @@ terms apply to the separately installed Unreal Engine.
 
 1. Open a project with prepared offline bone motion.
 2. In **Stream > Target**, choose **Unreal Live Link** and check the people to
-   send. These checkboxes are independent of People visibility.
+   send. These checkboxes are independent of People visibility. People with
+   saved takes stay listed when a take's stream skeleton is unavailable. Use
+   **Prepare Stream Previews** to rebuild missing skeletons from saved motion
+   for the selected result.
 3. In the receiving Unreal project, enable the built-in **Live Link** and
    **UDP Messaging** plugins, restart if requested, then open
    **Window > Virtual Production > Live Link**.
@@ -386,9 +443,9 @@ its followers. Reapply the connection's owned preview tick settings after face
 initialization/restoration; retain the original recovery baseline. Validate
 actual body transforms across seeks and continuous Face-enabled playback,
 plus facial deformation, rather than relying on Streaming status alone.
-Receiver 0.5.0 uses the same sender protocol as 0.4.0. If upgrading from
-an older sender, update RGB MoCap and rerun `Setup_UnrealStream.cmd`.
-Close Unreal before replacing the project plugin folder.
+For upgrades, use the receiver and sender from the matching engine bundle or
+build both for your engine. Close Unreal before replacing the project plugin
+folder. See [prebuilt downloads](#prebuilt-downloads).
 
 
 ### Smoothed face playback
